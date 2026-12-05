@@ -1,0 +1,414 @@
+@page "/calendar"
+@attribute [Authorize]
+@implements IDisposable
+@inject CalendarService Calendar
+@inject SettingsService Settings
+@inject BookingEvents Events
+@inject NavigationManager Navigation
+
+<PageTitle>@T["calendar.title"] – @T["app.name"]</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>@T["calendar.title"]</h1>
+        <p>@T["calendar.subtitle"]</p>
+    </div>
+    <div class="segmented" role="group" aria-label="@T["calendar.view"]">
+        @foreach (var v in new[] { "day", "week", "month" })
+        {
+            <a href="@Link(view: v)" aria-current="@(View == v ? "page" : null)">@T[$"calendar.{v}"]</a>
+        }
+    </div>
+</div>
+
+<div class="cal-toolbar">
+    <div class="row">
+        <a class="btn btn-secondary" href="@Link(date: Step(-1))" aria-label="@T["calendar.previous"]">‹</a>
+        <a class="btn btn-secondary" href="@Link(date: Settings.Clock.Today)">@T["calendar.today"]</a>
+        <a class="btn btn-secondary" href="@Link(date: Step(1))" aria-label="@T["calendar.next"]">›</a>
+        <span class="cal-title">@Title</span>
+    </div>
+    <div class="row">
+        @if (View == "day")
+        {
+            <label class="sr-only" for="c-type">@T["find.type"]</label>
+            <select id="c-type" class="input" value="@TypeValue" @onchange="TypeChanged">
+                <option value="">@T["find.all_types"]</option>
+                @foreach (var t in Enum.GetValues<ResourceType>())
+                {
+                    <option value="@t">@T[$"resource.types_plural.{t}"]</option>
+                }
+            </select>
+        }
+        else
+        {
+            <label class="sr-only" for="c-resource">@T["booking.resource"]</label>
+            <select id="c-resource" class="input" value="@SelectedResourceId" @onchange="ResourceChanged">
+                @if (View == "month")
+                {
+                    <option value="0">@T["calendar.all_resources"]</option>
+                }
+                @foreach (var r in resources)
+                {
+                    <option value="@r.Id">@r.Name</option>
+                }
+            </select>
+        }
+        <label class="sr-only" for="c-date">@T["booking.date"]</label>
+        <input id="c-date" type="date" class="input" value="@Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => GoToDate(e.Value?.ToString())" />
+    </div>
+</div>
+
+@if (message is not null)
+{
+    <div class="alert alert-ok mb-1" role="status">
+        <span class="grow">✓ @message</span>
+        <button type="button" class="close" @onclick="() => message = null" aria-label="@T["app.close"]">×</button>
+    </div>
+}
+
+@if (View == "month")
+{
+    <div class="card">
+        <div class="cal-month" role="grid" aria-label="@Title">
+            @foreach (var day in WeekOrder)
+            {
+                <div class="dow" role="columnheader">@Formats.WeekdayShort(day)</div>
+            }
+            @foreach (var day in MonthDays())
+            {
+                var items = DayEntries(day).ToList();
+                var hours = Settings.Current.HoursOn(day);
+                <div class="day @(day.Month != Date.Month ? "other" : "") @(hours.IsOpen ? "" : "closed") @(day == Settings.Clock.Today ? "today" : "")" role="gridcell">
+                    <div class="daynum">
+                        <a href="@Link(view: "day", date: day)" aria-label="@Formats.LongDate(day)">@day.Day</a>
+                        @if (items.Count > 0)
+                        {
+                            <span class="badge badge-brand count">@items.Count</span>
+                        }
+                    </div>
+                    @foreach (var item in items.Take(3))
+                    {
+                        <div class="item @(item.Entry.IsOwn ? "own" : "") @(item.Entry.Kind == EntryKind.Unavailable ? "unavailable" : "")" title="@ItemText(item)">@ItemText(item)</div>
+                    }
+                    @if (items.Count > 3)
+                    {
+                        <a class="more" href="@Link(view: "day", date: day)">@T["calendar.more", items.Count - 3]</a>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+}
+else if (columns.Count == 0)
+{
+    <div class="card card-body muted">@T["find.none"]</div>
+}
+else
+{
+    <TimeGrid Columns="columns" From="from" To="to" Label="@Title" OnSlot="OpenSlot" OnEntry="OpenEntryAsync" />
+}
+
+<div class="cal-legend" aria-hidden="true">
+    <span class="lg-free">@T["calendar.legend_free"]</span>
+    <span class="lg-own">@T["calendar.legend_own"]</span>
+    <span class="lg-other">@T["calendar.legend_other"]</span>
+    <span class="lg-unavailable">@T["calendar.legend_unavailable"]</span>
+</div>
+
+@if (dialogOpen)
+{
+    <BookingDialog Resources="resources" Existing="editing" ResourceId="dialogResource" Date="dialogDate"
+                   StartMinute="dialogStart" EndMinute="dialogStart + 60"
+                   OnDone="DoneAsync" OnClose="() => dialogOpen = false" />
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    [SupplyParameterFromQuery(Name = "view")]
+    private string? ViewParameter { get; set; }
+
+    [SupplyParameterFromQuery(Name = "date")]
+    private string? DateParameter { get; set; }
+
+    [SupplyParameterFromQuery(Name = "resource")]
+    private int? ResourceParameter { get; set; }
+
+    [SupplyParameterFromQuery(Name = "type")]
+    private string? TypeParameter { get; set; }
+
+    private static readonly DayOfWeek[] WeekOrder =
+        [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private Actor actor = new(0, false);
+    private List<Resource> resources = [];
+    private List<CalendarEntry> entries = [];
+    private List<TimeGrid.Column> columns = [];
+    private List<Resource> shownResources = [];
+    private List<DateOnly> shownDays = [];
+    private int from;
+    private int to;
+    private string? message;
+
+    private bool dialogOpen;
+    private Booking? editing;
+    private int dialogResource;
+    private DateOnly dialogDate;
+    private int dialogStart;
+
+    private string View => ViewParameter is "week" or "month" ? ViewParameter : "day";
+
+    private DateOnly Date => DateOnly.TryParseExact(DateParameter, "yyyy-MM-dd", out var d) ? d : Settings.Clock.Today;
+
+    private ResourceType? TypeFilter => Enum.TryParse<ResourceType>(TypeParameter, out var t) ? t : null;
+
+    private int SelectedResourceId => ResourceParameter is { } id && (id == 0 && View == "month" || resources.Any(r => r.Id == id))
+        ? id
+        : resources.FirstOrDefault()?.Id ?? 0;
+
+    private string Title => View switch
+    {
+        "week" => T["calendar.week_title", Formats.IsoWeek(Date), Formats.ShortDay(Recurrence.StartOfWeek(Date)), Formats.ShortDay(Recurrence.StartOfWeek(Date).AddDays(6))],
+        "month" => Formats.Month(Date),
+        _ => Formats.LongDate(Date),
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        actor = (await AuthState).User.Actor();
+        resources = await Calendar.ResourcesAsync();
+        Events.ResourcesChanged += OnResourcesChanged;
+    }
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var snapshot = Settings.Current;
+        var clock = snapshot.Clock;
+        var today = clock.Today;
+
+        if (View == "month")
+        {
+            var days = MonthDays().ToList();
+            IReadOnlyCollection<int>? ids = SelectedResourceId == 0 ? null : [SelectedResourceId];
+            entries = await Calendar.EntriesAsync(actor, days[0], days[^1].AddDays(1), ids);
+            return;
+        }
+
+        if (View == "week")
+        {
+            var monday = Recurrence.StartOfWeek(Date);
+            var weekend = snapshot.Hours[DayOfWeek.Saturday].IsOpen || snapshot.Hours[DayOfWeek.Sunday].IsOpen;
+            shownDays = Enumerable.Range(0, weekend ? 7 : 5).Select(i => monday.AddDays(i)).ToList();
+            shownResources = resources.Where(r => r.Id == SelectedResourceId).ToList();
+            entries = await Calendar.EntriesAsync(actor, shownDays[0], shownDays[^1].AddDays(1), [SelectedResourceId]);
+            (from, to) = snapshot.WeekSpan();
+        }
+        else
+        {
+            shownDays = [Date];
+            shownResources = resources.Where(r => TypeFilter is null || r.Type == TypeFilter).ToList();
+            entries = await Calendar.EntriesAsync(actor, Date, Date.AddDays(1), shownResources.Select(r => r.Id).ToList());
+            var hours = snapshot.HoursOn(Date);
+            (from, to) = hours.IsOpen ? (hours.OpensMinute, hours.ClosesMinute) : snapshot.WeekSpan();
+        }
+
+        // Show whole hours, and bookings made before the opening hours were changed.
+        foreach (var e in entries.Where(e => e.Kind == EntryKind.Booking))
+        {
+            foreach (var day in shownDays)
+            {
+                var (s, en) = Minutes(e, day);
+                if (en > s)
+                {
+                    from = Math.Min(from, s);
+                    to = Math.Max(to, en);
+                }
+            }
+        }
+        from = from / 60 * 60;
+        to = Math.Min(1440, (to + 59) / 60 * 60);
+
+        int? NowFor(DateOnly day) => day == today ? clock.LocalMinute(clock.UtcNow) : null;
+        (int, int)? HoursFor(DateOnly day) => snapshot.HoursOn(day) is { IsOpen: true } h ? (h.OpensMinute, h.ClosesMinute) : null;
+
+        if (View == "week")
+        {
+            var resource = shownResources.FirstOrDefault();
+            columns = resource is null ? [] : shownDays.Select(day => new TimeGrid.Column
+            {
+                Header = Formats.ShortDay(day),
+                SubHeader = snapshot.HoursOn(day).IsOpen ? null : T["schedule.closed"],
+                IsToday = day == today,
+                Hours = HoursFor(day),
+                NowMinute = NowFor(day),
+                IsPastDay = day < today,
+                Entries = Place(day, e => e.ResourceId == resource.Id || e.ResourceId is null),
+            }).ToList();
+        }
+        else
+        {
+            columns = shownResources.Select(r => new TimeGrid.Column
+            {
+                Header = r.Name,
+                SubHeader = $"👥 {r.Capacity}{(string.IsNullOrEmpty(r.Location) ? "" : $" · {r.Location}")}",
+                IsToday = Date == today,
+                Hours = HoursFor(Date),
+                NowMinute = NowFor(Date),
+                IsPastDay = Date < today,
+                Entries = Place(Date, e => e.ResourceId == r.Id || e.ResourceId is null),
+            }).ToList();
+        }
+    }
+
+    private List<TimeGrid.Placed> Place(DateOnly day, Func<CalendarEntry, bool> filter) =>
+        entries.Where(filter)
+            .Select(e => (Entry: e, Range: Minutes(e, day)))
+            .Where(x => x.Range.End > x.Range.Start)
+            .Select(x => new TimeGrid.Placed(x.Entry, x.Range.Start, x.Range.End))
+            .ToList();
+
+    /// <summary>The part of an entry that falls on a local date, in minutes of that date.</summary>
+    private (int Start, int End) Minutes(CalendarEntry entry, DateOnly day)
+    {
+        var clock = Settings.Clock;
+        var (dayStart, dayEnd) = clock.DayRange(day);
+        if (entry.EndUtc <= dayStart || entry.StartUtc >= dayEnd)
+        {
+            return (0, 0);
+        }
+        var start = entry.StartUtc <= dayStart ? 0 : clock.LocalMinute(entry.StartUtc);
+        var end = entry.EndUtc >= dayEnd ? 1440 : clock.LocalMinute(entry.EndUtc);
+        return (start, end);
+    }
+
+    private IEnumerable<DateOnly> MonthDays()
+    {
+        var first = new DateOnly(Date.Year, Date.Month, 1);
+        var start = Recurrence.StartOfWeek(first);
+        var last = first.AddMonths(1).AddDays(-1);
+        var end = Recurrence.StartOfWeek(last).AddDays(6);
+        for (var d = start; d <= end; d = d.AddDays(1))
+        {
+            yield return d;
+        }
+    }
+
+    private IEnumerable<TimeGrid.Placed> DayEntries(DateOnly day) =>
+        entries.Select(e => (Entry: e, Range: Minutes(e, day)))
+            .Where(x => x.Range.End > x.Range.Start)
+            .Select(x => new TimeGrid.Placed(x.Entry, x.Range.Start, x.Range.End));
+
+    private string ItemText(TimeGrid.Placed item)
+    {
+        var e = item.Entry;
+        var name = e.Kind == EntryKind.Unavailable ? e.Title : e.Title ?? T["calendar.booked"];
+        var resource = SelectedResourceId == 0 && e.ResourceId is { } id ? resources.FirstOrDefault(r => r.Id == id)?.Name + ": " : "";
+        var time = item.StartMinute == 0 && item.EndMinute == 1440 ? "" : $"{Formats.Time(item.StartMinute)} ";
+        return $"{time}{resource}{name}";
+    }
+
+    private DateOnly Step(int direction) => View switch
+    {
+        "week" => Date.AddDays(7 * direction),
+        "month" => Date.AddMonths(direction),
+        _ => NextDay(direction),
+    };
+
+    /// <summary>The previous or next day, skipping days when the office is closed.</summary>
+    private DateOnly NextDay(int direction)
+    {
+        var day = Date.AddDays(direction);
+        for (var i = 0; i < 7 && !Settings.Current.HoursOn(day).IsOpen; i++)
+        {
+            day = day.AddDays(direction);
+        }
+        return day;
+    }
+
+    private string Link(string? view = null, DateOnly? date = null, int? resource = null, string? type = null)
+    {
+        var parameters = new Dictionary<string, object?>
+        {
+            ["view"] = view ?? View,
+            ["date"] = (date ?? Date).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            ["resource"] = resource ?? (View == "day" ? ResourceParameter : SelectedResourceId),
+            ["type"] = type ?? TypeParameter,
+        };
+        if (string.IsNullOrEmpty(parameters["type"] as string))
+        {
+            parameters["type"] = null;
+        }
+        return Navigation.GetUriWithQueryParameters("/calendar", parameters);
+    }
+
+    private void Go(string url) => Navigation.NavigateTo(url);
+
+    private string TypeValue => TypeFilter?.ToString() ?? "";
+
+    private void TypeChanged(ChangeEventArgs e) => Go(Link(type: e.Value?.ToString() ?? ""));
+
+    private void ResourceChanged(ChangeEventArgs e) =>
+        Go(Link(resource: int.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : 0));
+
+    private void GoToDate(string? value)
+    {
+        if (DateOnly.TryParseExact(value, "yyyy-MM-dd", out var d))
+        {
+            Go(Link(date: d));
+        }
+    }
+
+    private void OpenSlot((int Column, int Minute) slot)
+    {
+        message = null;
+        editing = null;
+        if (View == "week")
+        {
+            dialogResource = SelectedResourceId;
+            dialogDate = shownDays[slot.Column];
+        }
+        else
+        {
+            dialogResource = shownResources[slot.Column].Id;
+            dialogDate = Date;
+        }
+        dialogStart = slot.Minute;
+        dialogOpen = true;
+    }
+
+    private async Task OpenEntryAsync(CalendarEntry entry)
+    {
+        message = null;
+        editing = await Calendar.BookingAsync(actor, entry.Id);
+        if (editing is null)
+        {
+            return;
+        }
+        if (editing.EndUtc <= Settings.Clock.UtcNow)
+        {
+            Navigation.NavigateTo($"/bookings/{editing.Id}");
+            return;
+        }
+        dialogOpen = true;
+    }
+
+    private async Task DoneAsync(string text)
+    {
+        dialogOpen = false;
+        message = text;
+        await LoadAsync();
+    }
+
+    private void OnResourcesChanged(IReadOnlyCollection<int> ids) =>
+        _ = InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
+
+    public void Dispose() => Events.ResourcesChanged -= OnResourcesChanged;
+}

@@ -1,0 +1,221 @@
+@page "/admin/resources/new"
+@page "/admin/resources/{Id:int}"
+@inject CalendarService Calendar
+@inject AdminService Admin
+@inject NavigationManager Navigation
+
+<PageTitle>@Heading – @T["app.name"]</PageTitle>
+
+<div class="page-head">
+    <div>
+        <p><a href="/admin/resources">← @T["nav.resources"]</a></p>
+        <h1>@Heading</h1>
+    </div>
+</div>
+
+@if (notFound)
+{
+    <div class="card card-body muted">@T["admin.error.not_found"]</div>
+}
+else if (loaded)
+{
+    <div class="layout-2">
+        <form class="card card-body stack" @onsubmit="SaveAsync">
+            @if (error is not null)
+            {
+                <div class="alert alert-error" role="alert">@error</div>
+            }
+            <div class="form-grid">
+                <div class="field">
+                    <label for="r-name">@T["admin.resources.name"]</label>
+                    <input id="r-name" class="input" required maxlength="100" @bind="name" />
+                </div>
+                <div class="field">
+                    <label for="r-type">@T["admin.resources.type"]</label>
+                    <select id="r-type" class="input" @bind="type">
+                        @foreach (var t in Enum.GetValues<ResourceType>())
+                        {
+                            <option value="@t">@T[$"resource.types.{t}"]</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="r-location">@T["admin.resources.location"]</label>
+                    <input id="r-location" class="input" maxlength="150" @bind="location" />
+                </div>
+                <div class="field">
+                    <label for="r-capacity">@T["admin.resources.capacity"]</label>
+                    <input id="r-capacity" class="input" type="number" min="1" max="1000" required @bind="capacity" />
+                </div>
+                <div class="field">
+                    <label for="r-max">@T["admin.resources.max"]</label>
+                    <select id="r-max" class="input" @bind="maxMinutes">
+                        <option value="0">@T["admin.resources.no_limit"]</option>
+                        @foreach (var m in Options)
+                        {
+                            <option value="@m">@Formats.Duration(m)</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="field">
+                <label for="r-description">@T["admin.resources.description"]</label>
+                <textarea id="r-description" class="input" maxlength="1000" @bind="description"></textarea>
+            </div>
+            <fieldset>
+                <legend>@T["resource.equipment"]</legend>
+                @if (equipment.Count == 0)
+                {
+                    <p class="small muted">@T["admin.equipment.none"] <a href="/admin/resources">@T["nav.resources"]</a></p>
+                }
+                <div class="chips">
+                    @foreach (var item in equipment)
+                    {
+                        var id = item.Id;
+                        <label class="chip"><input type="checkbox" checked="@selected.Contains(id)" @onchange="e => Toggle(id, (bool)e.Value!)" /> @item.Name</label>
+                    }
+                </div>
+            </fieldset>
+            <label class="check">
+                <input type="checkbox" @bind="active" />
+                <span>@T["admin.resources.active"]<br /><span class="hint">@T["admin.resources.active_hint"]</span></span>
+            </label>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">@T["app.save"]</button>
+                <a class="btn btn-ghost" href="/admin/resources">@T["app.cancel"]</a>
+            </div>
+        </form>
+
+        @if (Id is not null)
+        {
+            <aside class="stack">
+                <section class="card card-body stack-sm">
+                    <h2>@T["admin.resources.bookings"]</h2>
+                    <p class="small">@T["admin.resources.upcoming", upcoming]</p>
+                    <a class="btn btn-secondary" href="@($"/calendar?view=week&resource={Id}")">@T["find.calendar"]</a>
+                    <a class="btn btn-ghost" href="@($"/export/resources/{Id}.ics")" download>@T["admin.resources.export"]</a>
+                </section>
+                <section class="card card-body stack-sm">
+                    <h2>@T["admin.resources.delete"]</h2>
+                    <p class="small muted">@T["admin.resources.delete_hint"]</p>
+                    @if (confirmDelete)
+                    {
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-danger" @onclick="DeleteAsync">@T["admin.confirm_delete"]</button>
+                            <button type="button" class="btn btn-ghost" @onclick="() => confirmDelete = false">@T["app.cancel"]</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-danger" @onclick="() => confirmDelete = true">@T["admin.resources.delete"]</button>
+                    }
+                </section>
+            </aside>
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    private static readonly int[] MaxOptions = [30, 60, 90, 120, 180, 240, 360, 480, 720, 1440];
+
+    private List<EquipmentItem> equipment = [];
+    private readonly HashSet<int> selected = [];
+    private string name = "";
+    private ResourceType type;
+    private string? location;
+    private string? description;
+    private int capacity = 1;
+    private int maxMinutes;
+    private bool active = true;
+    private int upcoming;
+    private bool loaded;
+    private bool notFound;
+    private bool confirmDelete;
+    private string? error;
+
+    // Keeps a limit set earlier selectable even if it is not one of the usual choices.
+    private IEnumerable<int> Options => MaxOptions.Append(maxMinutes).Where(m => m > 0).Distinct().Order();
+
+    private string Heading => Id is null ? T["admin.resources.new"] : T["admin.resources.edit"];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        equipment = await Calendar.EquipmentAsync();
+        if (Id is { } id)
+        {
+            var resource = (await Calendar.ResourcesAsync(includeInactive: true)).SingleOrDefault(r => r.Id == id);
+            if (resource is null)
+            {
+                notFound = true;
+                return;
+            }
+            name = resource.Name;
+            type = resource.Type;
+            location = resource.Location;
+            description = resource.Description;
+            capacity = resource.Capacity;
+            maxMinutes = resource.MaxBookingMinutes ?? 0;
+            active = resource.IsActive;
+            selected.Clear();
+            selected.UnionWith(resource.Equipment.Select(e => e.Id));
+            upcoming = await Admin.UpcomingBookingCountAsync(id);
+        }
+        loaded = true;
+    }
+
+    private void Toggle(int id, bool on)
+    {
+        if (on)
+        {
+            selected.Add(id);
+        }
+        else
+        {
+            selected.Remove(id);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        error = null;
+        try
+        {
+            await Admin.SaveResourceAsync(Id, new ResourceForm
+            {
+                Name = name,
+                Type = type,
+                Location = location,
+                Description = description,
+                Capacity = capacity,
+                MaxBookingMinutes = maxMinutes > 0 ? maxMinutes : null,
+                IsActive = active,
+                EquipmentIds = selected.ToList(),
+            });
+            Navigation.NavigateTo("/admin/resources");
+        }
+        catch (AdminException e)
+        {
+            error = T[$"admin.error.{e.Key}", e.Detail];
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        error = null;
+        confirmDelete = false;
+        try
+        {
+            await Admin.DeleteResourceAsync(Id!.Value);
+            Navigation.NavigateTo("/admin/resources");
+        }
+        catch (AdminException e)
+        {
+            error = T[$"admin.error.{e.Key}", e.Detail];
+        }
+    }
+}

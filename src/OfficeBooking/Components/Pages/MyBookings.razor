@@ -1,0 +1,154 @@
+@page "/bookings"
+@attribute [Authorize]
+@implements IDisposable
+@inject CalendarService Calendar
+@inject SettingsService Settings
+@inject BookingEvents Events
+
+<PageTitle>@T["nav.my_bookings"] – @T["app.name"]</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>@T["nav.my_bookings"]</h1>
+        <p>@T["bookings.subtitle"]</p>
+    </div>
+    <div class="row">
+        <a class="btn btn-secondary" href="/export/my-bookings.ics" download>📅 @T["bookings.export"]</a>
+        <a class="btn btn-ghost" href="/account#calendar-feed">@T["bookings.subscribe"]</a>
+    </div>
+</div>
+
+<div class="segmented mb-1" role="group" aria-label="@T["bookings.which"]">
+    <button type="button" aria-pressed="@(upcoming ? "true" : "false")" @onclick="() => ShowAsync(true)">@T["bookings.upcoming"]</button>
+    <button type="button" aria-pressed="@(!upcoming ? "true" : "false")" @onclick="() => ShowAsync(false)">@T["bookings.past"]</button>
+</div>
+
+@if (message is not null)
+{
+    <div class="alert alert-ok mb-1" role="status">
+        <span class="grow">✓ @message</span>
+        <button type="button" class="close" @onclick="() => message = null" aria-label="@T["app.close"]">×</button>
+    </div>
+}
+
+@if (loaded && bookings.Count == 0)
+{
+    <div class="card card-body stack-sm">
+        <p class="muted">@(upcoming ? T["bookings.none_upcoming"] : T["bookings.none_past"])</p>
+        @if (upcoming)
+        {
+            <p><a class="btn btn-primary" href="/">@T["nav.find"]</a></p>
+        }
+    </div>
+}
+else
+{
+    <div class="stack">
+        @foreach (var day in bookings.GroupBy(b => clock.LocalDate(b.StartUtc)))
+        {
+            <section class="card">
+                <div class="card-head">
+                    <h2>@Formats.LongDate(day.Key)</h2>
+                    @if (day.Key == clock.Today)
+                    {
+                        <span class="badge badge-brand">@T["calendar.today"]</span>
+                    }
+                </div>
+                <ul class="card-list">
+                    @foreach (var b in day)
+                    {
+                        <li class="list-item">
+                            <div class="row grow">
+                                <div class="when"><strong>@Formats.Time(clock.ToLocal(b.StartUtc))</strong><span>@Formats.Duration((int)b.Duration.TotalMinutes)</span></div>
+                                <div>
+                                    <a href="@($"/bookings/{b.Id}")"><strong>@b.Title</strong></a>
+                                    <p class="small muted">
+                                        @b.Resource.Name@(string.IsNullOrEmpty(b.Resource.Location) ? "" : $" · {b.Resource.Location}") ·
+                                        @Formats.Time(clock.ToLocal(b.StartUtc))–@Formats.Time(clock.ToLocal(b.EndUtc))
+                                    </p>
+                                    <div class="row">
+                                        @if (b.SeriesId is not null)
+                                        {
+                                            <span class="badge badge-brand">↻ @T["bookings.recurring"]</span>
+                                        }
+                                        @if (b.IsPrivate)
+                                        {
+                                            <span class="badge">🔒 @T["bookings.private"]</span>
+                                        }
+                                        @if (b.StartUtc <= clock.UtcNow && b.EndUtc > clock.UtcNow)
+                                        {
+                                            <span class="badge badge-ok">@T["bookings.ongoing"]</span>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <a class="btn btn-ghost btn-sm" href="@($"/bookings/{b.Id}/calendar.ics")" download>@T["bookings.add_to_calendar"]</a>
+                                @if (upcoming)
+                                {
+                                    <button type="button" class="btn btn-secondary btn-sm" @onclick="() => editing = b">@T["app.edit"]</button>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    </div>
+}
+
+@if (editing is not null)
+{
+    <BookingDialog Resources="resources" Existing="editing" OnDone="DoneAsync" OnClose="() => editing = null" />
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private Actor actor = new(0, false);
+    private OfficeClock clock = default!;
+    private bool upcoming = true;
+    private bool loaded;
+    private List<Booking> bookings = [];
+    private List<Resource> resources = [];
+    private Booking? editing;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        actor = (await AuthState).User.Actor();
+        clock = Settings.Clock;
+        resources = await Calendar.ResourcesAsync();
+        await LoadAsync();
+        Events.ResourcesChanged += OnResourcesChanged;
+    }
+
+    private async Task ShowAsync(bool showUpcoming)
+    {
+        upcoming = showUpcoming;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        bookings = await Calendar.MyBookingsAsync(actor, upcoming, upcoming ? 200 : 100);
+        loaded = true;
+    }
+
+    private async Task DoneAsync(string text)
+    {
+        editing = null;
+        message = text;
+        await LoadAsync();
+    }
+
+    private void OnResourcesChanged(IReadOnlyCollection<int> ids) =>
+        _ = InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
+
+    public void Dispose() => Events.ResourcesChanged -= OnResourcesChanged;
+}

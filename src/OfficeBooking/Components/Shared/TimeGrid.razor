@@ -1,0 +1,151 @@
+@* A time grid: one column per resource (day view) or per day (week view), one row per 15 minutes. Free times are
+   buttons that start a booking; bookings and unavailable periods are placed on top of them. *@
+
+<div class="cal-scroll card">
+    <div class="cal-grid cols-@Columns.Count rows-@Rows" role="grid" aria-label="@Label">
+        <div class="cal-corner gc-1 rs-1 re-2"></div>
+        @for (var c = 0; c < Columns.Count; c++)
+        {
+            var column = Columns[c];
+            <div class="cal-colhead gc-@(c + 2) rs-1 re-2 @(column.IsToday ? "today" : "")" role="columnheader">
+                @column.Header
+                @if (!string.IsNullOrEmpty(column.SubHeader))
+                {
+                    <small>@column.SubHeader</small>
+                }
+            </div>
+        }
+
+        @for (var minute = From; minute < To; minute += 15)
+        {
+            if (minute % 60 == 0)
+            {
+                <div class="cal-time gc-1 rs-@Row(minute) re-@(Row(minute) + 1) @(minute == From ? "first" : "")" aria-hidden="true">@Formats.Time(minute)</div>
+            }
+        }
+
+        @for (var c = 0; c < Columns.Count; c++)
+        {
+            var column = Columns[c];
+            var col = c;
+            for (var minute = From; minute < To; minute += SlotLength(minute))
+            {
+                var start = minute;
+                var end = Math.Min(minute + SlotLength(minute), To);
+                var hourClass = start % 60 == 0 ? "hour" : "";
+                if (!column.IsOpenAt(start, end))
+                {
+                    <span class="cal-slot closed @hourClass gc-@(c + 2) rs-@Row(start) re-@Row(end)"></span>
+                }
+                else if (column.IsPast(end))
+                {
+                    <span class="cal-slot past @hourClass gc-@(c + 2) rs-@Row(start) re-@Row(end)"></span>
+                }
+                else
+                {
+                    <button type="button" class="cal-slot @hourClass gc-@(c + 2) rs-@Row(start) re-@Row(end)"
+                            aria-label="@T["calendar.book_slot", column.Header, Formats.Time(start)]"
+                            @onclick="() => OnSlot.InvokeAsync((col, start))"></button>
+                }
+            }
+        }
+
+        @for (var c = 0; c < Columns.Count; c++)
+        {
+            var column = Columns[c];
+            if (column.NowMinute is { } now && now >= From && now < To)
+            {
+                <div class="cal-now gc-@(c + 2) rs-@Row(now - now % 15) re-@(Row(now - now % 15) + 1)" aria-hidden="true"></div>
+            }
+            foreach (var placed in column.Entries)
+            {
+                var start = Math.Max(placed.StartMinute, From);
+                var end = Math.Min(placed.EndMinute, To);
+                if (end <= start)
+                {
+                    continue;
+                }
+                var entry = placed.Entry;
+                var time = $"{Formats.Time(placed.StartMinute)}–{Formats.Time(placed.EndMinute)}";
+                var css = $"cal-event gc-{c + 2} rs-{Row(start)} re-{Row(RoundUp(end))}";
+                if (entry.Kind == EntryKind.Unavailable)
+                {
+                    <div class="@css unavailable" title="@entry.Title">
+                        <strong>@entry.Title</strong>
+                        <span>@time</span>
+                    </div>
+                }
+                else if (entry.CanEdit)
+                {
+                    <button type="button" class="@css @(entry.IsOwn ? "own" : "")" @onclick="() => OnEntry.InvokeAsync(entry)"
+                            aria-label="@($"{entry.Title}, {time}, {entry.OrganizerName}")">
+                        <strong>@(entry.SeriesId is null ? "" : "↻ ")@entry.Title</strong>
+                        <span>@time@(entry.IsOwn || entry.OrganizerName is null ? "" : $" · {entry.OrganizerName}")</span>
+                    </button>
+                }
+                else
+                {
+                    <div class="@css" title="@(entry.Title ?? T["calendar.booked"])">
+                        <strong>@(entry.Title ?? T["calendar.booked"])</strong>
+                        <span>@time@(entry.OrganizerName is null ? "" : $" · {entry.OrganizerName}")</span>
+                    </div>
+                }
+            }
+        }
+    </div>
+</div>
+
+@code {
+    public sealed record Placed(CalendarEntry Entry, int StartMinute, int EndMinute);
+
+    public sealed class Column
+    {
+        public required string Header { get; init; }
+
+        public string? SubHeader { get; init; }
+
+        public bool IsToday { get; init; }
+
+        /// <summary>Opening hours of the column's date, or null when closed.</summary>
+        public (int Opens, int Closes)? Hours { get; init; }
+
+        /// <summary>Local minute of "now" when the column is today; minutes before it cannot be booked.</summary>
+        public int? NowMinute { get; init; }
+
+        /// <summary>True when the whole date is in the past.</summary>
+        public bool IsPastDay { get; init; }
+
+        public List<Placed> Entries { get; init; } = [];
+
+        public bool IsOpenAt(int start, int end) => Hours is { } h && start >= h.Opens && end <= h.Closes;
+
+        public bool IsPast(int end) => IsPastDay || (NowMinute is { } now && end <= now);
+    }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Column> Columns { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public int From { get; set; }
+
+    [Parameter, EditorRequired]
+    public int To { get; set; }
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    [Parameter]
+    public EventCallback<(int Column, int Minute)> OnSlot { get; set; }
+
+    [Parameter]
+    public EventCallback<CalendarEntry> OnEntry { get; set; }
+
+    private int Rows => Math.Clamp((To - From) / 15, 1, 96);
+
+    private int Row(int minute) => ((minute - From) / 15) + 2;
+
+    private static int RoundUp(int minute) => (minute + 14) / 15 * 15;
+
+    /// <summary>Half-hour buttons, aligned to the half hour, so that they are easy to hit.</summary>
+    private static int SlotLength(int minute) => minute % 30 == 0 ? 30 : 15;
+}

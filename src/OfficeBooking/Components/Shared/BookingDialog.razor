@@ -1,0 +1,524 @@
+@using Microsoft.EntityFrameworkCore
+@using OfficeBooking.Data
+@inject BookingService Bookings
+@inject SettingsService Settings
+@inject IDbContextFactory<BookingDbContext> DbFactory
+
+<div class="dialog-backdrop" @onclick="Close" @onkeydown="OnKeyDown">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" @onclick:stopPropagation="true">
+        <div class="dialog-head">
+            <div>
+                <h2 id="dialog-title">@(Existing is null ? T["booking.new"] : T["booking.edit"])</h2>
+                @if (SelectedResource is { } r)
+                {
+                    <p class="muted small">@r.Name@(string.IsNullOrEmpty(r.Location) ? "" : $" · {r.Location}") · @T["resource.capacity_value", r.Capacity]</p>
+                }
+            </div>
+            <button type="button" class="close" @onclick="Close" aria-label="@T["app.close"]">×</button>
+        </div>
+
+        @if (confirmCancel)
+        {
+            <div class="dialog-body stack">
+                <p>@T["booking.cancel_confirm", Existing!.Title]</p>
+                @if (Existing.SeriesId is not null)
+                {
+                    <fieldset class="stack-sm">
+                        <legend>@T["booking.cancel_scope"]</legend>
+                        <label class="check"><input type="radio" name="scope" checked="@(cancelScope == CancelScope.This)" @onchange="() => cancelScope = CancelScope.This" /> @T["booking.cancel_this"]</label>
+                        <label class="check"><input type="radio" name="scope" checked="@(cancelScope == CancelScope.ThisAndFollowing)" @onchange="() => cancelScope = CancelScope.ThisAndFollowing" /> @T["booking.cancel_following"]</label>
+                    </fieldset>
+                }
+                @if (error is not null)
+                {
+                    <div class="alert alert-error" role="alert">@error</div>
+                }
+            </div>
+            <div class="dialog-foot">
+                <button type="button" class="btn btn-secondary" @onclick="() => confirmCancel = false">@T["app.back"]</button>
+                <button type="button" class="btn btn-danger" @onclick="CancelBookingAsync" disabled="@busy">@T["booking.cancel_booking"]</button>
+            </div>
+        }
+        else
+        {
+            <form @onsubmit="SaveAsync" @onsubmit:preventDefault="true">
+                <div class="dialog-body stack">
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="b-resource">@T["booking.resource"]</label>
+                            <select id="b-resource" class="input" @bind="resourceId" @bind:after="ResourceChanged" disabled="@started">
+                                @foreach (var group in Resources.GroupBy(x => x.Type))
+                                {
+                                    <optgroup label="@T[$"resource.types.{group.Key}"]">
+                                        @foreach (var item in group)
+                                        {
+                                            <option value="@item.Id">@item.Name</option>
+                                        }
+                                    </optgroup>
+                                }
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="b-date">@T["booking.date"]</label>
+                            <input id="b-date" type="date" class="input" @bind="date" @bind:after="CheckAsync" disabled="@started" />
+                        </div>
+                    </div>
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="b-start">@T["booking.start"]</label>
+                            <select id="b-start" class="input" @bind="startMinute" @bind:after="StartChanged" disabled="@started">
+                                @foreach (var minute in StartOptions)
+                                {
+                                    <option value="@minute">@Formats.Time(minute)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="b-end">@T["booking.end"]</label>
+                            <select id="b-end" class="input" @bind="endMinute" @bind:after="CheckAsync">
+                                @foreach (var minute in EndOptions)
+                                {
+                                    <option value="@minute">@Formats.Time(minute) (@Formats.Duration(minute - startMinute))</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label for="b-title">@T["booking.title"]</label>
+                        <input id="b-title" class="input" @bind="title" @bind:event="oninput" maxlength="@BookingService.TitleMaxLength" required />
+                    </div>
+
+                    @if (SelectedResource?.Type == ResourceType.MeetingRoom)
+                    {
+                        <div class="field">
+                            <label for="b-attendees">@T["booking.attendees"]</label>
+                            <input id="b-attendees" type="number" class="input" min="1" max="@SelectedResource.Capacity" @bind="attendees" @bind:after="CheckAsync" />
+                        </div>
+                    }
+
+                    <details class="more" open="@moreOpen">
+                        <summary>@T["booking.more_options"]</summary>
+                        <div class="stack">
+                            <div class="field">
+                                <label for="b-notes">@T["booking.notes"]</label>
+                                <textarea id="b-notes" class="input" @bind="notes" maxlength="@BookingService.NotesMaxLength"></textarea>
+                                <span class="hint">@T["booking.notes_hint"]</span>
+                            </div>
+                            <label class="check"><input type="checkbox" @bind="isPrivate" /> <span>@T["booking.private"]<br /><span class="hint">@T["booking.private_hint"]</span></span></label>
+                            @if (IsAdmin && users.Count > 0)
+                            {
+                                <div class="field">
+                                    <label for="b-organizer">@T["booking.organizer"]</label>
+                                    <select id="b-organizer" class="input" @bind="organizerId">
+                                        @foreach (var user in users)
+                                        {
+                                            <option value="@user.Id">@user.Name</option>
+                                        }
+                                    </select>
+                                </div>
+                            }
+                        </div>
+                    </details>
+
+                    @if (Existing is null)
+                    {
+                        <fieldset class="stack-sm">
+                            <legend>@T["booking.repeat"]</legend>
+                            <div class="segmented" role="group">
+                                <button type="button" aria-pressed="@(repeat == null ? "true" : "false")" @onclick="() => SetRepeatAsync(null)">@T["booking.repeat_none"]</button>
+                                <button type="button" aria-pressed="@(repeat == RecurrenceFrequency.Daily ? "true" : "false")" @onclick="() => SetRepeatAsync(RecurrenceFrequency.Daily)">@T["booking.repeat_daily"]</button>
+                                <button type="button" aria-pressed="@(repeat == RecurrenceFrequency.Weekly ? "true" : "false")" @onclick="() => SetRepeatAsync(RecurrenceFrequency.Weekly)">@T["booking.repeat_weekly"]</button>
+                            </div>
+                            @if (repeat is not null)
+                            {
+                                @if (repeat == RecurrenceFrequency.Weekly)
+                                {
+                                    <div class="chips" role="group" aria-label="@T["booking.weekdays"]">
+                                        @foreach (var day in WeekDays)
+                                        {
+                                            <label class="chip"><input type="checkbox" checked="@weekdays.Contains(day)" @onchange="e => ToggleDayAsync(day, (bool)e.Value!)" /> @Formats.WeekdayShort(day)</label>
+                                        }
+                                    </div>
+                                }
+                                <div class="form-grid">
+                                    @if (repeat == RecurrenceFrequency.Weekly)
+                                    {
+                                        <div class="field">
+                                            <label for="b-interval">@T["booking.interval"]</label>
+                                            <select id="b-interval" class="input" @bind="interval" @bind:after="PreviewAsync">
+                                                @for (var i = 1; i <= 4; i++)
+                                                {
+                                                    var n = i;
+                                                    <option value="@n">@T[n == 1 ? "booking.every_week" : "booking.every_n_weeks", n]</option>
+                                                }
+                                            </select>
+                                        </div>
+                                    }
+                                    <div class="field">
+                                        <label for="b-until">@T["booking.until"]</label>
+                                        <input id="b-until" type="date" class="input" @bind="until" @bind:after="PreviewAsync" />
+                                    </div>
+                                </div>
+                                @if (preview is not null)
+                                {
+                                    <p class="small">@T["booking.series_summary", preview.Count(p => p.IsBookable), preview.Count]</p>
+                                    @if (preview.Any(p => !p.IsBookable))
+                                    {
+                                        <div class="occurrences">
+                                            <ul>
+                                                @foreach (var p in preview.Where(p => !p.IsBookable))
+                                                {
+                                                    <li><span>@Formats.ShortDay(p.Date)</span><span class="muted">@ProblemText(p.Problem, p.Detail)</span></li>
+                                                }
+                                            </ul>
+                                        </div>
+                                        <label class="check"><input type="checkbox" @bind="skipUnavailable" /> @T["booking.skip_unavailable"]</label>
+                                    }
+                                }
+                            }
+                        </fieldset>
+                    }
+
+                    @if (error is not null)
+                    {
+                        <div class="alert alert-error" role="alert">@error</div>
+                    }
+                    else if (repeat is null && check is not null)
+                    {
+                        @if (check.IsBookable)
+                        {
+                            <div class="alert alert-ok" role="status">✓ @T["booking.check_ok"]</div>
+                        }
+                        else
+                        {
+                            <div class="alert alert-error" role="status">@ProblemText(check.Problem, check.Detail)</div>
+                        }
+                    }
+                </div>
+                <div class="dialog-foot">
+                    <div class="row">
+                        @if (Existing is not null)
+                        {
+                            <button type="button" class="btn btn-danger" @onclick="() => { confirmCancel = true; error = null; }">@T["booking.cancel_booking"]</button>
+                        }
+                    </div>
+                    <div class="row">
+                        <button type="button" class="btn btn-secondary" @onclick="Close">@T["app.cancel"]</button>
+                        <button type="submit" class="btn btn-primary" disabled="@(!CanSave)">@SaveLabel</button>
+                    </div>
+                </div>
+            </form>
+        }
+    </div>
+</div>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Resource> Resources { get; set; } = [];
+
+    /// <summary>The booking to edit, or null for a new booking.</summary>
+    [Parameter]
+    public Booking? Existing { get; set; }
+
+    [Parameter]
+    public int ResourceId { get; set; }
+
+    [Parameter]
+    public DateOnly Date { get; set; }
+
+    [Parameter]
+    public int StartMinute { get; set; }
+
+    [Parameter]
+    public int EndMinute { get; set; }
+
+    [Parameter]
+    public int? Attendees { get; set; }
+
+    /// <summary>Called with a confirmation message after a booking was saved or cancelled.</summary>
+    [Parameter]
+    public EventCallback<string> OnDone { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private static readonly DayOfWeek[] WeekDays =
+        [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private Actor actor = new(0, false);
+    private int resourceId;
+    private DateOnly date;
+    private int startMinute;
+    private int endMinute;
+    private string title = "";
+    private string lastDefaultTitle = "";
+    private string? notes;
+    private int? attendees;
+    private bool isPrivate;
+    private int organizerId;
+    private List<User> users = [];
+    private bool moreOpen;
+    private bool started;
+
+    private RecurrenceFrequency? repeat;
+    private WeekdaySet weekdays;
+    private int interval = 1;
+    private DateOnly until;
+    private IReadOnlyList<OccurrenceCheck>? preview;
+    private bool skipUnavailable = true;
+
+    private OccurrenceCheck? check;
+    private string? error;
+    private bool busy;
+    private bool confirmCancel;
+    private CancelScope cancelScope = CancelScope.This;
+
+    private bool IsAdmin => actor.IsAdmin;
+
+    private Resource? SelectedResource => Resources.FirstOrDefault(r => r.Id == resourceId);
+
+    private bool CanSave => !busy && !string.IsNullOrWhiteSpace(title)
+        && (repeat is null ? check?.IsBookable != false : preview?.Any(p => p.IsBookable) == true && (skipUnavailable || preview.All(p => p.IsBookable)));
+
+    private string SaveLabel => Existing is not null ? T["app.save"]
+        : repeat is not null && preview is not null ? T["booking.book_n", preview.Count(p => p.IsBookable)]
+        : T["booking.book"];
+
+    private IEnumerable<int> StartOptions
+    {
+        get
+        {
+            var (opens, closes) = Hours();
+            for (var m = opens; m < closes; m += BookingService.GridMinutes)
+            {
+                yield return m;
+            }
+        }
+    }
+
+    private IEnumerable<int> EndOptions
+    {
+        get
+        {
+            var (_, closes) = Hours();
+            for (var m = startMinute + BookingService.GridMinutes; m <= closes; m += BookingService.GridMinutes)
+            {
+                yield return m;
+            }
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        actor = (await AuthState).User.Actor();
+        var clock = Settings.Clock;
+        if (Existing is { } b)
+        {
+            resourceId = b.ResourceId;
+            date = clock.LocalDate(b.StartUtc);
+            startMinute = clock.LocalMinute(b.StartUtc);
+            var endLocal = clock.LocalDate(b.EndUtc);
+            endMinute = endLocal > date ? 1440 : clock.LocalMinute(b.EndUtc);
+            title = b.Title;
+            notes = b.Notes;
+            attendees = b.Attendees;
+            isPrivate = b.IsPrivate;
+            organizerId = b.OrganizerId;
+            moreOpen = !string.IsNullOrEmpty(notes) || isPrivate;
+            started = b.StartUtc < clock.UtcNow;
+        }
+        else
+        {
+            resourceId = ResourceId != 0 ? ResourceId : Resources.FirstOrDefault()?.Id ?? 0;
+            date = Date;
+            startMinute = StartMinute;
+            endMinute = EndMinute > StartMinute ? EndMinute : StartMinute + 60;
+            attendees = Attendees;
+            organizerId = actor.UserId;
+            title = lastDefaultTitle = DefaultTitle();
+        }
+        until = date.AddDays(7 * 8);
+        weekdays = date.DayOfWeek.ToFlag();
+
+        if (IsAdmin)
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            users = await db.Users.AsNoTracking().Where(u => u.IsActive || u.Id == organizerId).OrderBy(u => u.Name).ToListAsync();
+        }
+        await CheckAsync();
+    }
+
+    private (int Opens, int Closes) Hours()
+    {
+        var hours = Settings.Current.HoursOn(date);
+        return hours.IsOpen ? (hours.OpensMinute, hours.ClosesMinute) : (0, 1440);
+    }
+
+    private string DefaultTitle() => SelectedResource?.Type switch
+    {
+        ResourceType.MeetingRoom => T["booking.default_title.MeetingRoom"],
+        ResourceType.Workstation => T["booking.default_title.Workstation"],
+        _ => T["booking.default_title.SharedResource"],
+    };
+
+    private async Task ResourceChanged()
+    {
+        // A title the user has not changed follows the resource type ("Meeting", "Desk").
+        if (Existing is null && title == lastDefaultTitle)
+        {
+            title = lastDefaultTitle = DefaultTitle();
+        }
+        if (attendees > SelectedResource?.Capacity)
+        {
+            attendees = SelectedResource.Capacity;
+        }
+        await RefreshAsync();
+    }
+
+    private async Task StartChanged()
+    {
+        if (endMinute <= startMinute)
+        {
+            endMinute = Math.Min(startMinute + 60, Hours().Closes);
+        }
+        await RefreshAsync();
+    }
+
+    private Task RefreshAsync() => repeat is null ? CheckAsync() : PreviewAsync();
+
+    private async Task CheckAsync()
+    {
+        error = null;
+        if (repeat is not null)
+        {
+            await PreviewAsync();
+            return;
+        }
+        check = await Bookings.CheckAsync(Request(), Existing?.Id);
+        if (started && check.Problem == BookingProblem.InPast)
+        {
+            check = check with { Problem = BookingProblem.None };
+        }
+    }
+
+    private async Task SetRepeatAsync(RecurrenceFrequency? frequency)
+    {
+        repeat = frequency;
+        preview = null;
+        error = null;
+        await RefreshAsync();
+    }
+
+    private async Task ToggleDayAsync(DayOfWeek day, bool on)
+    {
+        weekdays = on ? weekdays | day.ToFlag() : weekdays & ~day.ToFlag();
+        await PreviewAsync();
+    }
+
+    private async Task PreviewAsync()
+    {
+        error = null;
+        preview = null;
+        if (repeat is null)
+        {
+            return;
+        }
+        try
+        {
+            preview = await Bookings.PreviewSeriesAsync(actor, Request(), Rule());
+        }
+        catch (BookingException ex)
+        {
+            error = ProblemText(ex.Problem, ex.Detail);
+        }
+    }
+
+    private BookingRequest Request() => new()
+    {
+        ResourceId = resourceId,
+        Date = date,
+        StartMinute = startMinute,
+        EndMinute = endMinute,
+        Title = title,
+        Notes = notes,
+        Attendees = attendees,
+        IsPrivate = isPrivate,
+        OrganizerId = IsAdmin ? organizerId : null,
+    };
+
+    private RecurrenceRequest Rule() => new(repeat ?? RecurrenceFrequency.Weekly, repeat == RecurrenceFrequency.Weekly ? interval : 1, weekdays, until);
+
+    private async Task SaveAsync()
+    {
+        if (!CanSave)
+        {
+            return;
+        }
+        busy = true;
+        error = null;
+        try
+        {
+            var resource = SelectedResource!;
+            string message;
+            if (Existing is not null)
+            {
+                await Bookings.UpdateAsync(actor, Existing.Id, Request());
+                message = T["booking.updated", resource.Name, Formats.ShortDay(date), Formats.Time(startMinute), Formats.Time(endMinute)];
+            }
+            else if (repeat is not null)
+            {
+                var created = await Bookings.CreateSeriesAsync(actor, Request(), Rule(), skipUnavailable);
+                message = T["booking.series_created", created.Count, resource.Name];
+            }
+            else
+            {
+                await Bookings.CreateAsync(actor, Request());
+                message = T["booking.created", resource.Name, Formats.ShortDay(date), Formats.Time(startMinute), Formats.Time(endMinute)];
+            }
+            await OnDone.InvokeAsync(message);
+        }
+        catch (BookingException ex)
+        {
+            error = ProblemText(ex.Problem, ex.Detail);
+            if (ex.Problem == BookingProblem.Overlap)
+            {
+                // Someone else was faster: show the current situation.
+                await RefreshAsync();
+                error = ProblemText(ex.Problem, ex.Detail);
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task CancelBookingAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var count = await Bookings.CancelAsync(actor, Existing!.Id, cancelScope);
+            await OnDone.InvokeAsync(count == 1 ? T["booking.cancelled"] : T["booking.cancelled_n", count]);
+        }
+        catch (BookingException ex)
+        {
+            error = ProblemText(ex.Problem, ex.Detail);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private string ProblemText(BookingProblem problem, string? detail) => T[$"booking.problem.{problem}", detail ?? ""];
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? Close() : Task.CompletedTask;
+}

@@ -1,0 +1,24 @@
+@* Free and busy parts of the opening hours as a bar, with a text alternative for screen readers. *@
+@if (Segments.Count > 0)
+{
+    <div>
+        <div class="daybar" role="img" aria-label="@Description">
+            @foreach (var segment in Segments)
+            {
+                <span class="@(segment.Free ? "free" : "taken") fx-@Math.Clamp((segment.EndMinute - segment.StartMinute) / 15, 1, 96)"></span>
+            }
+        </div>
+        <div class="daybar-legend" aria-hidden="true">
+            <span>@Formats.Time(Segments[0].StartMinute)</span>
+            <span>@Formats.Time(Segments[^1].EndMinute)</span>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<DaySegment> Segments { get; set; } = [];
+
+    private string Description => T["availability.free_times", string.Join(", ",
+        Segments.Where(s => s.Free).Select(s => $"{Formats.Time(s.StartMinute)}–{Formats.Time(s.EndMinute)}"))];
+}

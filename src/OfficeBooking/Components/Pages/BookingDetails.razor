@@ -1,0 +1,113 @@
+@page "/bookings/{Id:int}"
+@attribute [Authorize]
+@inject CalendarService Calendar
+@inject SettingsService Settings
+@inject NavigationManager Navigation
+
+<PageTitle>@(booking?.Title ?? T["booking.details"]) – @T["app.name"]</PageTitle>
+
+@if (loaded && booking is null)
+{
+    <div class="error-page stack">
+        <h1>@T["error.not_found.title"]</h1>
+        <p class="muted">@T["booking.not_found"]</p>
+        <p><a class="btn btn-primary" href="/bookings">@T["nav.my_bookings"]</a></p>
+    </div>
+}
+else if (booking is not null)
+{
+    var clock = Settings.Clock;
+    var editable = booking.IsActive && booking.EndUtc > clock.UtcNow;
+    <div class="page-head">
+        <div>
+            <p><a href="/bookings">← @T["nav.my_bookings"]</a></p>
+            <h1>@booking.Title</h1>
+            <p>@booking.Resource.Name · @Formats.LongDate(clock.LocalDate(booking.StartUtc)) @Formats.Time(clock.ToLocal(booking.StartUtc))–@Formats.Time(clock.ToLocal(booking.EndUtc))</p>
+        </div>
+        <div class="row">
+            <a class="btn btn-secondary" href="@($"/bookings/{booking.Id}/calendar.ics")" download>📅 @T["bookings.add_to_calendar"]</a>
+            @if (editable)
+            {
+                <button type="button" class="btn btn-primary" @onclick="() => editing = true">@T["app.edit"]</button>
+            }
+        </div>
+    </div>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-ok mb-1" role="status">✓ @message</div>
+    }
+
+    <div class="card card-body">
+        <table class="table">
+            <tbody>
+                <tr><th scope="row">@T["booking.status"]</th><td>@(booking.IsActive ? (booking.EndUtc <= clock.UtcNow ? T["booking.status_past"] : T["booking.status_active"]) : T["booking.status_cancelled"])</td></tr>
+                <tr><th scope="row">@T["booking.resource"]</th><td>@booking.Resource.Name@(string.IsNullOrEmpty(booking.Resource.Location) ? "" : $", {booking.Resource.Location}")</td></tr>
+                <tr><th scope="row">@T["booking.time"]</th><td>@Formats.LongDate(clock.LocalDate(booking.StartUtc)) @Formats.Time(clock.ToLocal(booking.StartUtc))–@Formats.Time(clock.ToLocal(booking.EndUtc)) (@Formats.Duration((int)booking.Duration.TotalMinutes))</td></tr>
+                <tr><th scope="row">@T["booking.organizer"]</th><td>@booking.Organizer.Name</td></tr>
+                @if (booking.Attendees is { } people)
+                {
+                    <tr><th scope="row">@T["booking.attendees"]</th><td>@people</td></tr>
+                }
+                <tr><th scope="row">@T["booking.visibility"]</th><td>@(booking.IsPrivate ? T["booking.private"] : T["booking.public"])</td></tr>
+                @if (booking.Series is { } series)
+                {
+                    <tr><th scope="row">@T["booking.repeat"]</th><td>@SeriesText(series)</td></tr>
+                }
+                @if (!string.IsNullOrEmpty(booking.Notes))
+                {
+                    <tr><th scope="row">@T["booking.notes"]</th><td class="nl">@booking.Notes</td></tr>
+                }
+                <tr><th scope="row">@T["booking.created_at"]</th><td>@Formats.Date(clock.LocalDate(booking.CreatedUtc)) @Formats.Time(clock.ToLocal(booking.CreatedUtc))</td></tr>
+                @if (booking.CancelledUtc is { } cancelled)
+                {
+                    <tr><th scope="row">@T["booking.cancelled_at"]</th><td>@Formats.Date(clock.LocalDate(cancelled)) @Formats.Time(clock.ToLocal(cancelled))@(booking.CancelledBy is null ? "" : $" · {booking.CancelledBy.Name}")</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (editing && booking is not null)
+{
+    <BookingDialog Resources="resources" Existing="booking" OnDone="DoneAsync" OnClose="() => editing = false" />
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private Actor actor = new(0, false);
+    private Booking? booking;
+    private List<Resource> resources = [];
+    private bool loaded;
+    private bool editing;
+    private string? message;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        actor = (await AuthState).User.Actor();
+        resources = await Calendar.ResourcesAsync();
+        booking = await Calendar.BookingAsync(actor, Id);
+        loaded = true;
+    }
+
+    private string SeriesText(BookingSeries series)
+    {
+        var rule = series.Frequency == RecurrenceFrequency.Daily
+            ? T["booking.repeat_daily"]
+            : T["booking.weekly_on", string.Join(", ", Enum.GetValues<DayOfWeek>().Where(d => series.Weekdays.Contains(d)).OrderBy(d => ((int)d + 6) % 7).Select(Formats.WeekdayShort))]
+              + (series.Interval > 1 ? $" ({T["booking.every_n_weeks", series.Interval]})" : "");
+        return $"{rule}, {T["booking.until_date", Formats.Date(series.UntilDate)]}";
+    }
+
+    private async Task DoneAsync(string text)
+    {
+        editing = false;
+        message = text;
+        booking = await Calendar.BookingAsync(actor, Id);
+    }
+}

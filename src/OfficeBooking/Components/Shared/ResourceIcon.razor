@@ -1,0 +1,13 @@
+<span class="type" aria-hidden="true">@Icon</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public ResourceType Type { get; set; }
+
+    private string Icon => Type switch
+    {
+        ResourceType.MeetingRoom => "👥",
+        ResourceType.Workstation => "💻",
+        _ => "🔑",
+    };
+}
