@@ -1,0 +1,28 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      entity-framework:
+        patterns: ["Microsoft.EntityFrameworkCore*", "Npgsql*", "dotnet-ef"]
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Moving to a new .NET major (EF Core, ASP.NET Core) is a deliberate upgrade together with the SDK.
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotnet-ef"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
