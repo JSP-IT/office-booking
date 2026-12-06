@@ -27,6 +27,12 @@ public static partial class SingleSignOn
     public const string LoginPath = "/auth/oidc/login";
     public const string CallbackPath = "/auth/oidc/callback";
 
+    /// <summary>Set for a minute when the sign-in page has sent the browser to single sign-on by itself.</summary>
+    public const string AutoRedirectCookie = "ob.sso_auto";
+
+    /// <summary>Set by signing out, for the notice on the next sign-in page.</summary>
+    public const string SignedOutCookie = "ob.signed_out";
+
     private const string IdTokenName = "id_token";
 
     public static AuthenticationBuilder AddSingleSignOn(this AuthenticationBuilder builder, SuiteSettings suite, bool secureCookies)
@@ -127,6 +133,54 @@ public static partial class SingleSignOn
 
         app.MapSuiteSummary();
     }
+
+    /// <summary>
+    /// With single sign-on only, the sign-in page has nothing to offer but the single sign-on button, so it starts single
+    /// sign-on by itself: a person who has a session at the provider gets in without a click. Returns the address to
+    /// go to, or null to show the page: password sign-in is on, or the page already did this within the last minute
+    /// (which stops a loop if the session cookie is not kept). The caller leaves out the pages with a message.
+    /// </summary>
+    public static string? AutomaticSignInUrl(HttpContext http, SuiteSettings suite, string? returnUrl)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(suite);
+        if (suite.LocalLogin || http.Request.Cookies.ContainsKey(AutoRedirectCookie))
+        {
+            return null;
+        }
+        http.Response.Cookies.Append(AutoRedirectCookie, "1", FlashCookie(http, TimeSpan.FromSeconds(60)));
+        return LoginPath + "?next=" + Uri.EscapeDataString(Endpoints.IsLocal(returnUrl) ? returnUrl! : "/");
+    }
+
+    /// <summary>Leaves a note for the next sign-in page, which then says that the person has signed out.</summary>
+    public static void RememberSignOut(HttpContext http)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        http.Response.Cookies.Append(SignedOutCookie, "1", FlashCookie(http, TimeSpan.FromMinutes(5)));
+    }
+
+    /// <summary>Takes the note left by signing out: true once, on the first sign-in page after it.</summary>
+    public static bool TakeSignedOut(HttpContext http)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        if (!http.Request.Cookies.ContainsKey(SignedOutCookie))
+        {
+            return false;
+        }
+        http.Response.Cookies.Delete(SignedOutCookie, FlashCookie(http, TimeSpan.Zero));
+        return true;
+    }
+
+    /// <summary>A short-lived HttpOnly cookie for a note between two requests, secure like the session cookie.</summary>
+    private static CookieOptions FlashCookie(HttpContext http, TimeSpan maxAge) => new()
+    {
+        MaxAge = maxAge,
+        HttpOnly = true,
+        SameSite = SameSiteMode.Lax,
+        Secure = http.Request.IsHttps || http.RequestServices.GetRequiredService<IConfiguration>().GetValue("Security:SecureCookies", false),
+        Path = "/",
+        IsEssential = true,
+    };
 
     /// <summary>
     /// Where the browser goes after the local session has ended: the provider's end-session endpoint for a session

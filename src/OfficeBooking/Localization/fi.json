@@ -284,6 +284,7 @@
   "login.invalid": "Sähköpostiosoite tai salasana on väärin.",
   "login.locked": "Liian monta epäonnistunutta yritystä. Yritä uudelleen {0} minuutin kuluttua.",
   "login.password_changed": "Salasana vaihdettu. Kirjaudu uudelleen.",
+  "login.signed_out": "Olet kirjautunut ulos.",
   "login.submit": "Kirjaudu",
   "login.subtitle": "Varaa neuvotteluhuoneet, työpisteet ja yhteiset resurssit.",
   "login.title": "Kirjaudu sisään",

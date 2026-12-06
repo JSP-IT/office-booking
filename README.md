@@ -17,7 +17,7 @@ confirmations are optional and use your own SMTP server.
 
 ![Find a space: resources with availability for the chosen time, a day bar of free and booked times, and the user's next bookings](docs/screenshots/find.png)
 
-> **Status: v0.2.0.** Adds single sign-on (OpenID Connect) and [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration. See the [changelog](CHANGELOG.md).
+> **Status: v0.2.1.** Single sign-on (OpenID Connect) and [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration; with single sign-on only, the sign-in page goes straight to the provider. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -102,7 +102,7 @@ The database (`office-booking.db`) and the keys that protect the sign-in cookies
 The container runs as a non-root user in a minimal image without a shell, and has a health check.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/office-booking:<version>` (for example `0.2.0`, or `0.2` for the latest 0.2 release).
+`ghcr.io/jsp-it/office-booking:<version>` (for example `0.2.1`, or `0.2` for the latest 0.2 release).
 
 To use PostgreSQL instead of SQLite:
 
@@ -300,8 +300,11 @@ local test suite, for example) works only when `OIDC_ISSUER` itself starts with 
   access. A user deactivated in the application stays out.
 - **Single sign-on only.** With `AUTH_LOCAL_LOGIN=false` there is no password sign-in and no first-run setup page:
   people, passwords and roles are managed at the provider. The first person with the `admin` role administers the
-  application.
-- **Signing out** also ends the session at the provider.
+  application. The sign-in page goes straight to the provider, so a person who is already signed in there gets in
+  without a click. The page stays, with its button, after signing out, when it shows a message, and when it already
+  went to the provider within the last minute.
+- **Signing out** also ends the session at the provider, which returns to the application: its sign-in page says
+  that you have signed out.
 - **Suite summary.** `GET /api/suite/summary` answers the suite dashboard with the person's own bookings today and
   in the next 7 days (linked to *My bookings*) and the number of resources free right now (linked to *Find a
   space*). It accepts only the provider's access tokens whose audience includes the application's client. See the

@@ -327,6 +327,13 @@ public sealed partial class SingleSignOnTests(SsoOnlyFixture fixture) : IClassFi
         return (client, callback);
     }
 
+    /// <summary>Path and query of a redirect, which may be absolute ("http://localhost/x") or relative.</summary>
+    internal static string Location(HttpResponseMessage response)
+    {
+        var location = response.Headers.Location ?? throw new InvalidOperationException($"No redirect ({response.StatusCode})");
+        return location.IsAbsoluteUri ? location.PathAndQuery : location.OriginalString;
+    }
+
     /// <summary>The text of a page, with character references decoded.</summary>
     internal static async Task<string> TextAsync(HttpResponseMessage response) => WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
 
@@ -533,6 +540,8 @@ public sealed partial class SingleSignOnTests(SsoOnlyFixture fixture) : IClassFi
     public async Task Without_local_login_there_are_no_passwords_setup_or_user_creation()
     {
         var client = Client(app);
+        // The first visit goes on to single sign-on by itself; within a minute the page is shown.
+        Assert.Equal("/auth/oidc/login?next=%2Fcalendar", Location(await client.GetAsync(new Uri("/login?ReturnUrl=%2Fcalendar", UriKind.Relative))));
         var loginPage = await client.GetStringAsync(new Uri("/login?ReturnUrl=%2Fcalendar", UriKind.Relative));
         Assert.DoesNotContain("type=\"password\"", loginPage, StringComparison.Ordinal);
         Assert.Contains("Sign in with JSP Business Suite", loginPage, StringComparison.Ordinal);
@@ -564,6 +573,94 @@ public sealed partial class SingleSignOnTests(SsoOnlyFixture fixture) : IClassFi
 
         // The header links back to the suite.
         Assert.Contains("href=\"http://suite.example.test/\"", users, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_sign_in_page_goes_straight_to_single_sign_on_once_a_minute()
+    {
+        var client = Client(app);
+        var login = await client.GetAsync(new Uri("/login", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        Assert.Equal("/auth/oidc/login?next=%2F", Location(login));
+        var guard = Assert.Single(login.Headers.GetValues("Set-Cookie"), c => c.StartsWith(SingleSignOn.AutoRedirectCookie + "=", StringComparison.Ordinal));
+        foreach (var part in new[] { "max-age=60", "httponly", "samesite=lax", "path=/" })
+        {
+            Assert.Contains(part, guard, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Within the minute the page is shown with its button, so a lost session cookie cannot cause a loop.
+        var again = await client.GetAsync(new Uri("/login", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Contains("Sign in with JSP Business Suite", await TextAsync(again), StringComparison.Ordinal);
+
+        // A protected page leads through the sign-in page to single sign-on and, after it, back to the page.
+        var browser = Client(app);
+        var page = await browser.GetAsync(new Uri("/calendar?view=week", UriKind.Relative));
+        Assert.StartsWith("/login?ReturnUrl=", Location(page), StringComparison.Ordinal);
+        var redirected = await browser.GetAsync(new Uri(Location(page), UriKind.Relative));
+        Assert.Equal("/auth/oidc/login?next=%2Fcalendar%3Fview%3Dweek", Location(redirected));
+        var start = await browser.GetAsync(new Uri(Location(redirected), UriKind.Relative));
+        var query = QueryHelpers.ParseQuery(start.Headers.Location!.Query).ToDictionary(kv => kv.Key, kv => kv.Value.ToString());
+        var claims = FakeOidcProvider.Person("sub-auto", "auto@example.com", "employee");
+        claims["nonce"] = query["nonce"];
+        var code = provider.IssueCode(provider.Sign(claims), query["code_challenge"]);
+        var callback = await browser.GetAsync(new Uri($"/auth/oidc/callback?code={code}&state={Uri.EscapeDataString(query["state"])}", UriKind.Relative));
+        Assert.Equal("/calendar?view=week", Location(callback));
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync(new Uri("/calendar?view=week", UriKind.Relative))).StatusCode);
+
+        // Only local paths are passed on.
+        foreach (var unsafeUrl in new[] { "//evil.example", "https://evil.example", "/\\evil.example" })
+        {
+            var response = await Client(app).GetAsync(new Uri("/login?ReturnUrl=" + Uri.EscapeDataString(unsafeUrl), UriKind.Relative));
+            Assert.Equal("/auth/oidc/login?next=%2F", Location(response));
+        }
+    }
+
+    [Fact]
+    public async Task Pages_with_a_message_are_shown_instead_of_going_to_single_sign_on()
+    {
+        var changed = await Client(app).GetAsync(new Uri("/login?changed=true", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        Assert.Contains("Password changed.", await TextAsync(changed), StringComparison.Ordinal);
+
+        // A failed single sign-on shows its message with a way back, and does not start again by itself.
+        var (client, query) = await StartAsync(app);
+        var failed = await client.GetAsync(new Uri($"/auth/oidc/callback?code=unknown&state={Uri.EscapeDataString(query["state"])}", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.BadRequest, failed.StatusCode);
+        var text = await TextAsync(failed);
+        Assert.Contains("Single sign-on did not succeed", text, StringComparison.Ordinal);
+        Assert.Contains("href=\"/login\"", text, StringComparison.Ordinal);
+        Assert.Null(failed.Headers.Location);
+    }
+
+    [Fact]
+    public async Task After_signing_out_the_sign_in_page_stays_with_a_notice()
+    {
+        var (client, _) = await SignInAsync(app, provider, FakeOidcProvider.Person("sub-bye", "bye@example.com", "employee"));
+        var page = await client.GetStringAsync(new Uri("/bookings", UriKind.Relative));
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Antiforgery().Match(page).Groups[1].Value });
+        var signedOut = await client.PostAsync(new Uri("/logout", UriKind.Relative), form);
+        Assert.StartsWith(FakeOidcProvider.EndSessionEndpoint + "?", signedOut.Headers.Location!.AbsoluteUri, StringComparison.Ordinal);
+        var note = Assert.Single(signedOut.Headers.GetValues("Set-Cookie"), c => c.StartsWith(SingleSignOn.SignedOutCookie + "=", StringComparison.Ordinal));
+        Assert.Contains("httponly", note, StringComparison.OrdinalIgnoreCase);
+
+        // The provider returns to the start page, which leads to the sign-in page: it stays, with the notice.
+        var start = await client.GetAsync(new Uri("/", UriKind.Relative));
+        var login = await client.GetAsync(new Uri(Location(start), UriKind.Relative));
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var text = await TextAsync(login);
+        Assert.Contains("You have signed out.", text, StringComparison.Ordinal);
+        Assert.Contains("Sign in with JSP Business Suite", text, StringComparison.Ordinal);
+
+        // The notice is shown once; the next visit goes to single sign-on again.
+        Assert.Equal("/auth/oidc/login?next=%2F", Location(await client.GetAsync(new Uri("/login", UriKind.Relative))));
+
+        // In Finnish too.
+        var (fi, _) = await SignInAsync(app, provider, FakeOidcProvider.Person("sub-hei", "hei@example.com", "employee"), language: "fi");
+        var fiPage = await fi.GetStringAsync(new Uri("/bookings", UriKind.Relative));
+        using var fiForm = new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Antiforgery().Match(fiPage).Groups[1].Value });
+        await fi.PostAsync(new Uri("/logout", UriKind.Relative), fiForm);
+        Assert.Contains("Olet kirjautunut ulos.", await TextAsync(await fi.GetAsync(new Uri("/login", UriKind.Relative))), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -705,6 +802,9 @@ public sealed class SingleSignOnWithPasswordsTests(AppFactory plain) : IClassFix
         using var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token });
         var signedOut = await client.PostAsync(new Uri("/logout", UriKind.Relative), form);
         Assert.Equal("/login", signedOut.Headers.Location!.OriginalString);
+        var afterSignOut = await SingleSignOnTests.TextAsync(await client.GetAsync(new Uri("/login", UriKind.Relative)));
+        Assert.Contains("You have signed out.", afterSignOut, StringComparison.Ordinal);
+        Assert.Contains("type=\"password\"", afterSignOut, StringComparison.Ordinal);
 
         var (sso, callback) = await SingleSignOnTests.SignInAsync(app, provider, FakeOidcProvider.Person("sub-both", "both@example.com", "employee"));
         Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
