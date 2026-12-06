@@ -2,7 +2,7 @@
 
 # Build: restore exactly the locked package versions, then publish. The sources are copied before the restore
 # because the SDK adds an implicit package for Razor components only when it sees them.
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY .editorconfig global.json Directory.Build.props Directory.Packages.props VERSION ./
 COPY src/ src/
