@@ -132,3 +132,7 @@ jobs:
           done
           docker logs ob 2>&1 | grep -c "Sample data added" | grep -qx 1
           docker rm -f ob
+      - name: Build the arm64 image as the release does
+        run: |
+          docker buildx create --name ci --use
+          docker buildx build --platform linux/arm64 .

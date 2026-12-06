@@ -254,8 +254,16 @@ public sealed class AdminService(
         return await db.Users.AsNoTracking().OrderBy(u => u.Name).ToListAsync(ct);
     }
 
-    public async Task<User> SaveUserAsync(Actor actor, int? id, UserForm form, CancellationToken ct = default)
+    /// <summary>
+    /// Creates or updates a user. Without local sign-in (single sign-on only) users cannot be created here and
+    /// passwords cannot be set.
+    /// </summary>
+    public async Task<User> SaveUserAsync(Actor actor, int? id, UserForm form, bool localLogin = true, CancellationToken ct = default)
     {
+        if (!localLogin && (id is null || form.Password is not null))
+        {
+            throw new AdminException("sso_only");
+        }
         var name = Required(form.Name, 100, "name");
         var email = AccountService.NormalizeEmail(form.Email);
         if (email.Length is < 3 or > 255 || !System.Net.Mail.MailAddress.TryCreate(email, out _))

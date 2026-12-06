@@ -17,7 +17,7 @@ confirmations are optional and use your own SMTP server.
 
 ![Find a space: resources with availability for the chosen time, a day bar of free and booked times, and the user's next bookings](docs/screenshots/find.png)
 
-> **Status: v0.1.0.** First release. See the [changelog](CHANGELOG.md).
+> **Status: v0.2.0.** Adds single sign-on (OpenID Connect) and [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -31,6 +31,7 @@ confirmations are optional and use your own SMTP server.
 - [Time zones and daylight saving time](#time-zones-and-daylight-saving-time)
 - [Calendar integration](#calendar-integration)
 - [Configuration](#configuration)
+- [Single sign-on and JSP Business Suite](#single-sign-on-and-jsp-business-suite)
 - [Privacy](#privacy)
 - [Security](#security)
 - [Backup and restore](#backup-and-restore)
@@ -64,6 +65,8 @@ confirmations are optional and use your own SMTP server.
   can change or cancel any booking or book for someone else.
 - **Privacy:** private bookings show only "Booked" to others, organizer names can be hidden, old bookings are
   deleted automatically, and each person's data can be exported as JSON.
+- **Single sign-on:** optional sign-in through an OpenID Connect provider such as Keycloak, and a summary for the
+  [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard.
 - **Finnish and English** user interface, date formats and emails; each user chooses their language.
 - **Responsive:** works on phones, tablets and desktops; keyboard and screen reader friendly.
 
@@ -97,6 +100,9 @@ add your resources under **Administration → Resources** and the people under *
 
 The database (`office-booking.db`) and the keys that protect the sign-in cookies are stored in the `data` volume.
 The container runs as a non-root user in a minimal image without a shell, and has a health check.
+
+Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
+`ghcr.io/jsp-it/office-booking:<version>` (for example `0.2.0`, or `0.2` for the latest 0.2 release).
 
 To use PostgreSQL instead of SQLite:
 
@@ -194,7 +200,8 @@ and whether everyone sees who booked a resource.
 
 The rules are checked on the server for every action, not only hidden in the user interface. An administrator
 cannot remove their own administrator rights, and the last active administrator cannot be removed. Changing a
-user's role or deactivating them signs them out immediately.
+user's role or deactivating them signs them out immediately. With single sign-on, the provider decides the roles;
+see [below](#single-sign-on-and-jsp-business-suite).
 
 ## How double bookings are prevented
 
@@ -251,15 +258,54 @@ Settings come from `appsettings.json` or environment variables (`__` separates t
 | `Security__SessionMinutes` | `480` | Sign-in session length (sliding). |
 | `Security__SignInAttemptsPerMinute` | `10` | Sign-in and setup form posts allowed per minute from one IP address. |
 | `Security__TrustedProxies` | | Comma-separated IP addresses of reverse proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` are trusted. |
+| `Security__TrustedNetworks` | | Comma-separated address ranges (CIDR) of trusted reverse proxies, for example `172.16.0.0/12` for a container network. Also as a list: `Security__TrustedNetworks__0=172.16.0.0/12`. An entry that is not a range stops the start. |
 | `DataProtection__KeysPath` | (`/data/keys` in Docker) | Where the keys that protect the cookies are kept. Must persist across restarts. |
 | `Email__Host`, `Email__Port` | , `587` | SMTP server. Email is off while `Host` or `From` is empty. |
 | `Email__Security` | `Auto` | `Auto`, `StartTls`, `SslOnConnect` or `None`. |
 | `Email__Username`, `Email__Password` | | SMTP credentials, if the server needs them. |
 | `Email__From`, `Email__FromName` | , `Office Booking` | Sender of the confirmations. |
-| `Email__AppUrl` | | Public address of the application, used for links in emails. |
+| `Email__AppUrl` | | Public address of the application, used for links in emails, and for single sign-on unless `PUBLIC_URL` is set. |
+| `PUBLIC_URL` | (`Email__AppUrl`) | The address people use, for example `https://booking.example.com`. Needed with `OIDC_ISSUER`: the sign-in redirect address and the summary links are built from it. |
+| `OIDC_ISSUER` | | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `PUBLIC_URL` (or `Email__AppUrl`). See [Single sign-on](#single-sign-on-and-jsp-business-suite). |
+| `OIDC_CLIENT_ID` | `office-booking` | The application's client id at the provider. |
+| `OIDC_CLIENT_SECRET` | | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
+| `OIDC_PROVIDER_NAME` | | Name on the sign-in button, for example `JSP Business Suite`. |
+| `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in, the setup page, password changes and adding users when single sign-on is on. |
+| `SUITE_URL` | | Address of the JSP Business Suite dashboard, linked from the header. |
 
 Behind a reverse proxy with HTTPS, set `Security__SecureCookies=true` and `Security__TrustedProxies` to the proxy's
-address.
+address (or `Security__TrustedNetworks` to its network, when its address changes).
+
+## Single sign-on and JSP Business Suite
+
+The application can sign people in through an OpenID Connect provider such as Keycloak, Microsoft Entra ID or any
+other standard provider. In [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for
+you: one sign-in for all the suite's apps, and the suite dashboard shows the application's numbers.
+
+Register the application at the provider as a confidential client with:
+
+- redirect URI `PUBLIC_URL/auth/oidc/callback`, post-logout redirect URI `PUBLIC_URL/`;
+- PKCE (`S256`) and the scopes `openid profile email`;
+- the person's roles for the client in the claim `resource_access.<client id>.roles` (Keycloak's client roles):
+  `employee` or `admin`. With several roles the most privileged one counts.
+
+Then set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `PUBLIC_URL` (see
+[Configuration](#configuration)). The sign-in page gets a single sign-on button. A provider on plain `http` (a
+local test suite, for example) works only when `OIDC_ISSUER` itself starts with `http://`.
+
+- **People and roles.** At each sign-in the application finds the person's user by the provider's subject, or links
+  an existing user with the same email address if the provider has verified it, or creates a new user (in the
+  language of the browser). The name, email address and role come from the provider at every sign-in, and a role
+  set by an administrator in the application is replaced at the next sign-in. A person without either role gets no
+  access. A user deactivated in the application stays out.
+- **Single sign-on only.** With `AUTH_LOCAL_LOGIN=false` there is no password sign-in and no first-run setup page:
+  people, passwords and roles are managed at the provider. The first person with the `admin` role administers the
+  application.
+- **Signing out** also ends the session at the provider.
+- **Suite summary.** `GET /api/suite/summary` answers the suite dashboard with the person's own bookings today and
+  in the next 7 days (linked to *My bookings*) and the number of resources free right now (linked to *Find a
+  space*). It accepts only the provider's access tokens whose audience includes the application's client. See the
+  suite's [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md).
 
 ## Privacy
 
@@ -283,8 +329,12 @@ and the bookings (resource, time, title, optional notes and number of attendees,
   Administration pages and exports require the administrator role (HTTP 403 otherwise).
 - Passwords are hashed with ASP.NET Core Identity's PBKDF2 hasher and must be at least 10 characters. After five
   failed sign-ins the account is locked for 15 minutes; sign-in and setup are rate limited per IP address.
-- Sessions use an encrypted `HttpOnly`, `SameSite=Strict` cookie. Changing the password, the role or deactivating an
-  account ends its other sessions within a minute, also in open browser tabs.
+- Sessions use an encrypted `HttpOnly`, `SameSite=Strict` cookie (`SameSite=Lax` with single sign-on, because the
+  session starts on the provider's cross-site redirect back to the application). Changing the password, the role or
+  deactivating an account ends its other sessions within a minute, also in open browser tabs.
+- Single sign-on uses the authorization code flow with PKCE, `state` and `nonce`; ID tokens are checked for their
+  signature, issuer, audience, expiry and nonce before anyone is linked or created. The summary endpoint accepts
+  only signed access tokens for the application's client.
 - Forms are protected against cross-site request forgery. A strict Content Security Policy (no inline scripts or
   styles), `X-Frame-Options: DENY` and other security headers are sent with every response.
 - See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
@@ -314,6 +364,7 @@ only need to sign in again.
   `Recurrence.cs` expands recurring bookings; `CalendarService.cs` reads calendars and availability.
 - `Calendar/ICalendar.cs` writes RFC 5545 calendar files; `Email/EmailNotifier.cs` sends confirmations in the
   background with [MailKit](https://github.com/jstedfast/MailKit).
+- `Suite/` has single sign-on (OpenID Connect) and the JSP Business Suite summary.
 - Texts are in `Localization/fi.json` and `en.json`; a test checks that both languages have the same keys.
 
 ## Development

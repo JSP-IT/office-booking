@@ -1,8 +1,13 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using OfficeBooking.Data;
+using OfficeBooking.Suite;
 
 namespace OfficeBooking.Tests;
 
@@ -14,6 +19,12 @@ public class AppFactory : WebApplicationFactory<Program>
     /// <summary>The tests sign in many times from the same address.</summary>
     protected virtual int SignInAttemptsPerMinute => 1000;
 
+    /// <summary>More configuration, such as the single sign-on settings (OIDC_ISSUER and so on).</summary>
+    public IDictionary<string, string> Settings { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>A fake single sign-on provider that answers the app's back-channel requests in memory.</summary>
+    public FakeOidcProvider? Provider { get; init; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Production");
@@ -23,6 +34,18 @@ public class AppFactory : WebApplicationFactory<Program>
         builder.UseSetting("App:DefaultLanguage", "en");
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
         builder.UseSetting("Security:SignInAttemptsPerMinute", SignInAttemptsPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        foreach (var (key, value) in Settings)
+        {
+            builder.UseSetting(key, value);
+        }
+        if (Provider is { } provider)
+        {
+            builder.ConfigureTestServices(services =>
+            {
+                services.Configure<OpenIdConnectOptions>(SingleSignOn.Scheme, o => o.BackchannelHttpHandler = provider);
+                services.Configure<JwtBearerOptions>(SingleSignOn.BearerScheme, o => o.BackchannelHttpHandler = provider);
+            });
+        }
     }
 
     public override async ValueTask DisposeAsync()

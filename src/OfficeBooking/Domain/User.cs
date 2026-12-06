@@ -15,7 +15,11 @@ public sealed class User
     /// <summary>Stored in lower case; unique.</summary>
     public required string Email { get; set; }
 
+    /// <summary>Empty for users who sign in only through single sign-on.</summary>
     public string PasswordHash { get; set; } = "";
+
+    /// <summary>The subject ("sub") of the linked single sign-on account, or null; unique.</summary>
+    public string? OidcSubject { get; set; }
 
     public UserRole Role { get; set; } = UserRole.Employee;
 
@@ -42,4 +46,6 @@ public sealed class User
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 
     public bool IsAdmin => Role == UserRole.Admin;
+
+    public bool HasPassword => PasswordHash.Length > 0;
 }

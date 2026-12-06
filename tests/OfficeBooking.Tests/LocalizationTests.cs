@@ -59,7 +59,7 @@ public sealed partial class LocalizationTests
     }
 
     // Literal keys such as T["nav.find"] or Text.Get(language, "email.footer").
-    [GeneratedRegex("""(?:T\[|Text\.(?:Get|Format)\([a-zA-Z.]+, )"((?:app|nav|error|availability|resource|booking|bookings|find|schedule|calendar|email|account|admin|login|setup|password|user|language)\.[a-zA-Z_.]+)"[,\]\)]""")]
+    [GeneratedRegex("""(?:T\[|Text\.(?:Get|Format)\([a-zA-Z.]+, )"((?:app|nav|error|availability|resource|booking|bookings|find|schedule|calendar|email|account|admin|login|setup|password|user|language|sso|suite)\.[a-zA-Z_.]+)"[,\]\)]""")]
     private static partial Regex KeyPattern();
 
     private static string FindRoot()

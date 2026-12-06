@@ -13,6 +13,7 @@ using OfficeBooking.Data;
 using OfficeBooking.Email;
 using OfficeBooking.Localization;
 using OfficeBooking.Scheduling;
+using OfficeBooking.Suite;
 
 // The container health check runs the application binary with this argument (the image has no shell or curl).
 if (args is ["--health-check", ..])
@@ -22,6 +23,9 @@ if (args is ["--health-check", ..])
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
+var suite = SuiteSettings.Load(config);
+var secureCookies = config.GetValue("Security:SecureCookies", false);
+var trustedNetworks = TrustedNetworks.Read(config);
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddBookingDatabase(config);
@@ -33,6 +37,7 @@ builder.Services.AddSingleton<CalendarService>();
 builder.Services.AddSingleton<AdminService>();
 builder.Services.AddSingleton<AccountService>();
 builder.Services.AddSingleton<Text>();
+builder.Services.AddSingleton(suite);
 builder.Services.AddHostedService<RetentionService>();
 
 builder.Services.Configure<EmailOptions>(config.GetSection("Email"));
@@ -47,14 +52,15 @@ if (!string.IsNullOrWhiteSpace(keysPath))
     builder.Services.AddDataProtection().SetApplicationName("office-booking").PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 }
 
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+var authentication = builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
         options.Cookie.Name = "ob.auth";
         options.Cookie.HttpOnly = true;
-        options.Cookie.SameSite = SameSiteMode.Strict;
-        options.Cookie.SecurePolicy = config.GetValue("Security:SecureCookies", false)
-            ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+        // With single sign-on the browser comes back from the provider in a cross-site navigation, which does not
+        // carry SameSite=Strict cookies. Lax still keeps the cookie out of cross-site posts and subrequests.
+        options.Cookie.SameSite = suite.Enabled ? SameSiteMode.Lax : SameSiteMode.Strict;
+        options.Cookie.SecurePolicy = secureCookies ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
         options.ExpireTimeSpan = TimeSpan.FromMinutes(config.GetValue("Security:SessionMinutes", 480));
         options.SlidingExpiration = true;
         options.LoginPath = "/login";
@@ -75,6 +81,10 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             return Task.CompletedTask;
         };
     });
+if (suite.Enabled)
+{
+    authentication.AddSingleSignOn(suite, secureCookies);
+}
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<AuthenticationStateProvider, RevalidatingAuthStateProvider>();
@@ -105,6 +115,11 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
             options.KnownProxies.Add(address);
         }
     }
+    // Proxies in an address range, such as a container network: a comma-separated list or an array of CIDR ranges.
+    foreach (var range in trustedNetworks)
+    {
+        options.KnownIPNetworks.Add(range);
+    }
 });
 
 var app = builder.Build();
@@ -130,6 +145,7 @@ app.Use((context, next) =>
     return next(context);
 });
 
+app.UseLocalLoginGuard(suite);
 app.UseAuthentication();
 
 // After authentication, so that the signed-in user's own language is known.
@@ -150,6 +166,7 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapHealthChecks("/health");
 Endpoints.Map(app);
+app.MapSingleSignOn();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 await app.RunAsync();
