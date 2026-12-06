@@ -370,6 +370,8 @@ public sealed partial class SingleSignOnTests(SsoOnlyFixture fixture) : IClassFi
         Assert.Equal("code", query["response_type"]);
         Assert.Equal(FakeOidcProvider.ClientId, query["client_id"]);
         Assert.Equal("S256", query["code_challenge_method"]);
+        // Not form_post: the provider's cross-site POST would not carry the SameSite=Lax state and nonce cookies.
+        Assert.True(!query.TryGetValue("response_mode", out var mode) || mode == "query", $"response_mode={mode}");
         Assert.Equal("openid profile email", query["scope"]);
         Assert.Equal(FakeOidcProvider.PublicUrl + "/auth/oidc/callback", query["redirect_uri"]);
         Assert.False(string.IsNullOrEmpty(query["code_challenge"]));

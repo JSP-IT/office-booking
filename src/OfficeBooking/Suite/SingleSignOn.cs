@@ -44,6 +44,9 @@ public static partial class SingleSignOn
             o.ClientId = suite.ClientId;
             o.ClientSecret = suite.ClientSecret;
             o.ResponseType = OpenIdConnectResponseType.Code;
+            // The code comes back in the query string of a top-level GET: a cross-site form post (the default
+            // form_post mode) would not carry the SameSite=Lax correlation and nonce cookies.
+            o.ResponseMode = OpenIdConnectResponseMode.Query;
             o.UsePkce = true;
             o.PushedAuthorizationBehavior = PushedAuthorizationBehavior.Disable;
             o.Scope.Clear();
