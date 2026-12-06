@@ -1,3 +1,343 @@
 # Office Booking
 
-Work in progress. See the open pull request for the first version.
+[![CI](https://github.com/JSP-IT/office-booking/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JSP-IT/office-booking/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/JSP-IT/office-booking)](https://github.com/JSP-IT/office-booking/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![.NET 10](https://img.shields.io/badge/.NET-10-512bd4)
+![Blazor](https://img.shields.io/badge/Blazor-Server-512bd4)
+
+A self-hosted **booking system for meeting rooms, desks and shared resources** (a company car, a projector, a
+parking space) for small and medium-sized businesses. Employees **find a free space** for a time and a number of
+people and **book it in one click**, see availability in **day, week and month calendars**, make **recurring
+bookings**, and add their bookings to Outlook, Google Calendar or Apple Calendar. Administrators manage resources,
+equipment, opening hours, holidays and maintenance breaks. Finnish and English.
+
+Runs on your own server with SQLite or PostgreSQL. No paid services, external APIs or telemetry; email
+confirmations are optional and use your own SMTP server.
+
+![Find a space: resources with availability for the chosen time, a day bar of free and booked times, and the user's next bookings](docs/screenshots/find.png)
+
+> **Status: v0.1.0.** First release. See the [changelog](CHANGELOG.md).
+
+## Contents
+
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [Quick start](#quick-start)
+- [Booking examples](#booking-examples)
+- [Configuring resources](#configuring-resources)
+- [Roles](#roles)
+- [How double bookings are prevented](#how-double-bookings-are-prevented)
+- [Time zones and daylight saving time](#time-zones-and-daylight-saving-time)
+- [Calendar integration](#calendar-integration)
+- [Configuration](#configuration)
+- [Privacy](#privacy)
+- [Security](#security)
+- [Backup and restore](#backup-and-restore)
+- [Architecture](#architecture)
+- [Development](#development)
+- [License](#license)
+
+## Features
+
+- **Resources:** meeting rooms, desks and shared resources, each with a capacity, a location, a description, the
+  equipment it has (display, video conferencing, docking station, …) and an optional longest booking time. A
+  resource can be taken out of use without losing its bookings.
+- **Find a space:** choose a date, a time and the number of people, filter by type, equipment or name, and see at
+  once which resources are free. Busy resources show when they become free next, with a button to book that time.
+- **Booking with minimal interaction:** one click on a free resource or a free calendar slot opens a short form
+  with the time and a title already filled in. The form checks the time while you type.
+- **Calendars:** a day view with one column per resource, a week view of one resource, and a month overview. Free,
+  own, booked and unavailable times have their own colours. Calendars update live when someone else books.
+- **Recurring bookings:** every open day, or weekly on chosen weekdays (every 1–4 weeks), up to a date. A preview
+  shows every date and whether it can be booked; dates with a conflict can be skipped. Cancel one booking of a
+  series or the rest of it.
+- **Rules that are always enforced:** bookings in 15-minute steps, within opening hours, not in the past, not too
+  far ahead, not over the capacity or the longest booking time, and never on top of another booking or an
+  unavailable period.
+- **Opening hours and unavailable periods:** weekly opening hours, and periods when the whole office or one
+  resource cannot be booked (public holidays, maintenance). Adding a period shows the bookings it affects and can
+  cancel them and notify the organizers.
+- **Calendar integration:** download one booking or all your bookings as an `.ics` file, or subscribe to a personal
+  calendar feed. Optional email confirmations with a calendar attachment.
+- **Roles:** employees book for themselves; administrators manage resources, opening hours, users and settings, and
+  can change or cancel any booking or book for someone else.
+- **Privacy:** private bookings show only "Booked" to others, organizer names can be hidden, old bookings are
+  deleted automatically, and each person's data can be exported as JSON.
+- **Finnish and English** user interface, date formats and emails; each user chooses their language.
+- **Responsive:** works on phones, tablets and desktops; keyboard and screen reader friendly.
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![Day view: one column per resource with bookings, free slots and a maintenance break](docs/screenshots/calendar-day.png) | ![Week view of one meeting room with a weekly team meeting](docs/screenshots/calendar-week.png) |
+| **Day view** of all resources | **Week view** of one room |
+| ![Booking form with a weekly recurrence and the preview of every date](docs/screenshots/booking-recurring.png) | ![Month view with the number of bookings per day](docs/screenshots/calendar-month.png) |
+| **Recurring booking** with a preview | **Month view** |
+| ![My bookings: upcoming bookings with export and subscription links](docs/screenshots/my-bookings.png) | ![Administration: unavailable periods and opening hours](docs/screenshots/admin-schedule.png) |
+| **My bookings** | **Opening hours and unavailable periods** |
+| ![Resources and equipment administration](docs/screenshots/admin-resources.png) | ![Finnish user interface: day view](docs/screenshots/calendar-day-fi.png) |
+| **Resources** (administrator) | **Finnish** user interface |
+
+<img src="docs/screenshots/mobile-find.png" alt="Find a space on a phone" width="300">
+
+## Quick start
+
+### Docker (recommended)
+
+```bash
+git clone https://github.com/JSP-IT/office-booking.git
+cd office-booking
+docker compose up -d
+```
+
+Open http://localhost:8080. On the first visit the application asks you to create the administrator account. Then
+add your resources under **Administration → Resources** and the people under **Users**.
+
+The database (`office-booking.db`) and the keys that protect the sign-in cookies are stored in the `data` volume.
+The container runs as a non-root user in a minimal image without a shell, and has a health check.
+
+To use PostgreSQL instead of SQLite:
+
+```bash
+POSTGRES_PASSWORD=change-me docker compose -f compose.yaml -f compose.postgres.yaml up -d
+```
+
+### Sample data
+
+To try the application with fictional data, start it with `SAMPLE_DATA=true`:
+
+```bash
+SAMPLE_DATA=true DEFAULT_LANGUAGE=en docker compose up -d
+```
+
+This adds ten resources (four meeting rooms, four desks and a company van), equipment, five users and bookings
+around the current week, including a weekly team meeting, a private booking, a maintenance break and the Christmas
+holidays. Sign in as `admin@example.com` (administrator) or `employee@example.com` (employee) with the password
+`demo-password`. The sample data is added only to an empty database; never enable it in production.
+
+### From a release
+
+Every [release](https://github.com/JSP-IT/office-booking/releases) has self-contained packages for Linux (x64 and
+Arm64), Windows (x64) and macOS (Apple silicon). They include the .NET runtime, so nothing else needs to be
+installed. Check the download against `SHA256SUMS`, unpack it and run:
+
+```bash
+./OfficeBooking --urls http://0.0.0.0:8080       # Windows: OfficeBooking.exe --urls http://0.0.0.0:8080
+```
+
+The SQLite database is created in the working directory. Put the application behind a reverse proxy (Caddy, nginx,
+IIS) that terminates HTTPS, and see [Configuration](#configuration). On Linux, the system ICU library (`libicu`) is
+needed for the Finnish formats; it is installed on most distributions.
+
+### From source
+
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```bash
+dotnet run --project src/OfficeBooking        # http://localhost:5280, with sample data in Development
+```
+
+## Booking examples
+
+**Book a meeting room for a meeting now.** On **Find a space**, the next free quarter hour is already selected.
+Enter the number of people, for example 6, and tick *Video conferencing*. Rooms that are too small or lack the
+equipment disappear; free rooms are shown first. Click **Book 10:15–11:15** on a room, type a title and press
+**Book**. The confirmation links to *My bookings*.
+
+**Book a desk for tomorrow.** Change the date, choose 08:00–16:00 and the *Desks* filter. Each card shows a bar of
+the day's free and booked times. Click **Book** on a free desk; the title "Desk" is filled in for you.
+
+**A weekly team meeting.** In the **Calendar**, open the week view of the room and click Monday 09:00. In the form,
+set the end time, choose **Repeat → Weekly**, keep Monday selected and choose an end date. The preview lists every
+date: if one is already booked, tick *Book the free dates and skip the others*, or choose another time. The series
+keeps its local time (09:00) also after the daylight-saving change.
+
+**Cancel or change a booking.** In **My bookings** (or by clicking your booking in the calendar) choose **Edit**.
+Change the time or the room and save, or **Cancel booking**. For a recurring booking you can cancel only this date
+or this and the following ones.
+
+**The office is closed on a holiday.** As an administrator, open **Opening hours**, add an unavailable period for
+the whole office with the reason "Public holiday", and press **Show affected bookings**. Tick *Cancel the upcoming
+bookings and notify the organizers* if the bookings should not stay.
+
+## Configuring resources
+
+Under **Administration → Resources**:
+
+| Field | Meaning |
+| --- | --- |
+| Name | Unique name shown everywhere, for example "Meeting room Spruce" or "Desk A1". |
+| Type | Meeting room, desk or shared resource. Used for filtering and the default booking title. |
+| Location | Free text, for example "2nd floor". Shown on the cards and in calendar files. |
+| Capacity | How many people fit (1–1000). Searches for more people hide the resource; bookings with more attendees are rejected. |
+| Longest booking | Optional limit, for example 2 hours for a quiet room or 8 hours for a company car. |
+| Equipment | Equipment items the resource has. Add new items in the *Equipment* box on the resources page. |
+| Can be booked | Untick to take the resource out of use: it disappears from searches but keeps its bookings. |
+
+A resource that has never been booked can be deleted. Opening hours apply to all resources; use an unavailable
+period for one resource (maintenance, renovation). Under **Settings** you choose the organization name, the time
+zone, how many days ahead bookings can be made (default 180), how long past bookings are kept (default 365 days)
+and whether everyone sees who booked a resource.
+
+## Roles
+
+| | Employee | Administrator |
+| --- | --- | --- |
+| Find resources, see calendars and availability | ✓ | ✓ |
+| Book, change and cancel own bookings | ✓ | ✓ |
+| See titles and organizers of others' bookings | Titles of non-private bookings; names if enabled in settings | ✓ |
+| Change or cancel others' bookings, book for someone else | | ✓ |
+| Manage resources, equipment, opening hours and unavailable periods | | ✓ |
+| Manage users, export a user's data, change settings | | ✓ |
+
+The rules are checked on the server for every action, not only hidden in the user interface. An administrator
+cannot remove their own administrator rights, and the last active administrator cannot be removed. Changing a
+user's role or deactivating them signs them out immediately.
+
+## How double bookings are prevented
+
+Every booking is checked by the booking service (opening hours, unavailable periods, capacity, overlap) inside a
+database transaction. In addition, the **database itself** rejects two active bookings of the same resource that
+overlap, so two people pressing **Book** at the same moment can never both get the room:
+
+- **PostgreSQL:** an exclusion constraint
+  `EXCLUDE USING gist ("ResourceId" WITH =, tstzrange("StartUtc", "EndUtc", '[)') WITH &&) WHERE ("Status" = 0)`.
+- **SQLite:** triggers that abort an insert or update that would overlap an active booking; writes are serialized
+  with `BEGIN IMMEDIATE` transactions.
+
+The loser of such a race sees "Already booked" and can pick another time. The tests run parallel booking requests
+for the same time on both databases and check that exactly one succeeds. Bookings are half-open intervals, so a
+booking ending at 10:00 and another starting at 10:00 do not conflict. Cancelled bookings free their time.
+
+## Time zones and daylight saving time
+
+The office has one time zone (default `Europe/Helsinki`, changeable in Settings). Times are entered and shown in
+that zone and stored in UTC. Daylight-saving changes are handled explicitly:
+
+- A time that does not exist (03:00–03:59 on the last Sunday of March in Finland) is rejected for a single booking.
+  In a recurring series it moves forward by an hour, as in RFC 5545.
+- A time that happens twice (03:00–03:59 on the last Sunday of October) means its first occurrence.
+- A recurring booking keeps its local time: a weekly 09:00 meeting is at 09:00 both before and after the change.
+- Calendar files use UTC times, so calendar programs show them correctly in any zone.
+
+## Calendar integration
+
+- **One booking:** *Add to calendar* on the booking page downloads an `.ics` file.
+- **All bookings:** *My bookings → Download as .ics*.
+- **Subscription:** *My account → Calendar subscription* creates a secret address
+  (`https://your-server/feed/<token>.ics`) that Outlook, Google Calendar and Apple Calendar can subscribe to. It
+  shows your bookings from the last 30 days onwards, including cancellations. Anyone who knows the address can see
+  your bookings: create a new address if it leaks, or turn it off.
+- **Administrators** can download the bookings of a resource.
+- **Email confirmations** (optional, see below) include the booking as an `.ics` attachment, so the booking appears
+  in the organizer's calendar and is updated or removed when it changes or is cancelled. Each user can turn them
+  off in *My account*.
+
+## Configuration
+
+Settings come from `appsettings.json` or environment variables (`__` separates the levels, for example
+`ConnectionStrings__Default`). The Compose file maps the most common ones to short variable names.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `Database__Provider` | `sqlite` | `sqlite` or `postgres`. |
+| `ConnectionStrings__Default` | `Data Source=office-booking.db` | SQLite file, or a PostgreSQL connection string such as `Host=db;Database=office_booking;Username=…;Password=…`. |
+| `Database__Migrate` | `true` | Apply database migrations at startup. |
+| `App__DefaultLanguage` | `fi` | Language before sign-in and for new users: `fi` or `en`. |
+| `Seed__SampleData` | `false` | Add the fictional sample data to an empty database. |
+| `Security__SecureCookies` | `false` | Set to `true` when the application is served over HTTPS. |
+| `Security__SessionMinutes` | `480` | Sign-in session length (sliding). |
+| `Security__SignInAttemptsPerMinute` | `10` | Sign-in and setup form posts allowed per minute from one IP address. |
+| `Security__TrustedProxies` | | Comma-separated IP addresses of reverse proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` are trusted. |
+| `DataProtection__KeysPath` | (`/data/keys` in Docker) | Where the keys that protect the cookies are kept. Must persist across restarts. |
+| `Email__Host`, `Email__Port` | , `587` | SMTP server. Email is off while `Host` or `From` is empty. |
+| `Email__Security` | `Auto` | `Auto`, `StartTls`, `SslOnConnect` or `None`. |
+| `Email__Username`, `Email__Password` | | SMTP credentials, if the server needs them. |
+| `Email__From`, `Email__FromName` | , `Office Booking` | Sender of the confirmations. |
+| `Email__AppUrl` | | Public address of the application, used for links in emails. |
+
+Behind a reverse proxy with HTTPS, set `Security__SecureCookies=true` and `Security__TrustedProxies` to the proxy's
+address.
+
+## Privacy
+
+The application stores only what booking needs: users' names, email addresses, roles, language and password hashes,
+and the bookings (resource, time, title, optional notes and number of attendees, organizer).
+
+- **Private bookings** show only "Booked" to other employees. With *Show organizer names to everyone* turned off,
+  employees do not see who booked a resource. Administrators always see the details.
+- **Retention:** bookings that ended or were cancelled longer ago than the retention period (default 365 days) are
+  deleted automatically once a day, together with ended unavailable periods.
+- **Access and portability:** each user can download their data and bookings as JSON in *My account*;
+  administrators can do the same for any user (for example for a data subject request).
+- **Deletion:** deleting a user deletes their bookings. Deactivating keeps them.
+- **Logs** contain booking ids and counts, never titles, notes, names or email addresses.
+- **No external services:** no analytics, fonts or scripts from other servers. Email is sent only through the SMTP
+  server you configure, and only to the organizer of the booking.
+
+## Security
+
+- Every page except sign-in, first-run setup, the health check and the calendar feed requires signing in.
+  Administration pages and exports require the administrator role (HTTP 403 otherwise).
+- Passwords are hashed with ASP.NET Core Identity's PBKDF2 hasher and must be at least 10 characters. After five
+  failed sign-ins the account is locked for 15 minutes; sign-in and setup are rate limited per IP address.
+- Sessions use an encrypted `HttpOnly`, `SameSite=Strict` cookie. Changing the password, the role or deactivating an
+  account ends its other sessions within a minute, also in open browser tabs.
+- Forms are protected against cross-site request forgery. A strict Content Security Policy (no inline scripts or
+  styles), `X-Frame-Options: DENY` and other security headers are sent with every response.
+- See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
+
+## Backup and restore
+
+**SQLite (Docker):** stop the application and copy the volume, or take a consistent copy while it runs:
+
+```bash
+docker compose stop app
+docker run --rm -v office-booking_data:/data -v "$PWD":/backup alpine tar czf /backup/office-booking-data.tar.gz -C /data .
+docker compose start app
+```
+
+Restore by extracting the archive into an empty volume. Keep the `keys` folder with the database; without it, users
+only need to sign in again.
+
+**PostgreSQL:** use `pg_dump` / `pg_restore` as usual.
+
+## Architecture
+
+- **ASP.NET Core 10 and Blazor** (interactive server rendering) in one process; sign-in pages are plain server-rendered
+  forms. No JavaScript framework; the only scripts are Blazor's own.
+- **Entity Framework Core 10** with SQLite or PostgreSQL. Each database has its own migrations
+  (`src/OfficeBooking/Migrations`), applied at startup.
+- `Scheduling/BookingService.cs` enforces every booking rule; `OfficeClock.cs` converts between local time and UTC;
+  `Recurrence.cs` expands recurring bookings; `CalendarService.cs` reads calendars and availability.
+- `Calendar/ICalendar.cs` writes RFC 5545 calendar files; `Email/EmailNotifier.cs` sends confirmations in the
+  background with [MailKit](https://github.com/jstedfast/MailKit).
+- Texts are in `Localization/fi.json` and `en.json`; a test checks that both languages have the same keys.
+
+## Development
+
+```bash
+dotnet build                                   # warnings are errors; analyzers and code style are enforced
+dotnet format --verify-no-changes
+dotnet test --solution OfficeBooking.slnx      # SQLite
+OB_TEST_PROVIDER=postgres OB_TEST_POSTGRES="Host=localhost;Username=postgres;Password=…" \
+  dotnet test --solution OfficeBooking.slnx    # PostgreSQL (each test creates and drops its own database)
+dotnet run scripts/check-licenses.cs           # licences of all NuGet packages
+```
+
+After changing the data model, add a migration for both databases:
+
+```bash
+dotnet tool restore
+dotnet ef migrations add <Name> --project src/OfficeBooking --context SqliteBookingDbContext --output-dir Migrations/Sqlite
+dotnet ef migrations add <Name> --project src/OfficeBooking --context PostgresBookingDbContext --output-dir Migrations/Postgres
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE) © 2026 JSP-IT. The licences of the dependencies are listed in
+[docs/dependency-licenses.md](docs/dependency-licenses.md).

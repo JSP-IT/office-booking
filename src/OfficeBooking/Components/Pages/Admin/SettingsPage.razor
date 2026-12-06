@@ -1,0 +1,120 @@
+@page "/admin/settings"
+@using Microsoft.Extensions.Options
+@using OfficeBooking.Email
+@inject AdminService Admin
+@inject SettingsService SettingsService
+@inject IOptions<EmailOptions> Email
+
+<PageTitle>@T["nav.settings"] – @T["app.name"]</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>@T["nav.settings"]</h1>
+        <p>@T["admin.settings.subtitle"]</p>
+    </div>
+</div>
+
+<div class="layout-2">
+    <form class="card card-body stack" @onsubmit="SaveAsync">
+        @if (error is not null)
+        {
+            <div class="alert alert-error" role="alert">@error</div>
+        }
+        @if (saved)
+        {
+            <div class="alert alert-ok" role="status">✓ @T["admin.settings.saved"]</div>
+        }
+        <div class="field">
+            <label for="s-org">@T["admin.settings.organization"]</label>
+            <input id="s-org" class="input" maxlength="150" @bind="form.OrganizationName" />
+            <span class="hint">@T["admin.settings.organization_hint"]</span>
+        </div>
+        <div class="field">
+            <label for="s-zone">@T["admin.settings.time_zone"]</label>
+            <select id="s-zone" class="input" @bind="form.TimeZoneId">
+                @foreach (var zone in zones)
+                {
+                    <option value="@zone">@zone</option>
+                }
+            </select>
+            <span class="hint">@T["admin.settings.time_zone_hint"]</span>
+        </div>
+        <div class="form-grid">
+            <div class="field">
+                <label for="s-ahead">@T["admin.settings.max_days"]</label>
+                <input id="s-ahead" type="number" class="input" min="1" max="730" @bind="form.MaxDaysAhead" />
+                <span class="hint">@T["admin.settings.max_days_hint"]</span>
+            </div>
+            <div class="field">
+                <label for="s-retention">@T["admin.settings.retention"]</label>
+                <input id="s-retention" type="number" class="input" min="30" max="3650" @bind="form.RetentionDays" />
+                <span class="hint">@T["admin.settings.retention_hint"]</span>
+            </div>
+        </div>
+        <label class="check">
+            <input type="checkbox" @bind="form.ShowOrganizerNames" />
+            <span>@T["admin.settings.show_names"]<br /><span class="hint">@T["admin.settings.show_names_hint"]</span></span>
+        </label>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">@T["app.save"]</button>
+        </div>
+    </form>
+
+    <aside class="stack">
+        <section class="card card-body stack-sm">
+            <h2>@T["admin.settings.email"]</h2>
+            @if (Email.Value.Enabled)
+            {
+                <p><span class="badge badge-ok">@T["admin.settings.email_on"]</span></p>
+                <p class="small muted">@T["admin.settings.email_server", Email.Value.Host!, Email.Value.From!]</p>
+            }
+            else
+            {
+                <p><span class="badge">@T["admin.settings.email_off"]</span></p>
+                <p class="small muted">@T["admin.settings.email_hint"]</p>
+            }
+        </section>
+    </aside>
+</div>
+
+@code {
+    private Settings form = new();
+    private List<string> zones = [];
+    private string? error;
+    private bool saved;
+
+    protected override void OnInitialized()
+    {
+        var current = SettingsService.Current.Settings;
+        form = new Settings
+        {
+            OrganizationName = current.OrganizationName,
+            TimeZoneId = current.TimeZoneId,
+            ShowOrganizerNames = current.ShowOrganizerNames,
+            MaxDaysAhead = current.MaxDaysAhead,
+            RetentionDays = current.RetentionDays,
+        };
+        zones = TimeZoneInfo.GetSystemTimeZones()
+            .Select(z => TimeZoneInfo.TryConvertWindowsIdToIanaId(z.Id, out var iana) ? iana : z.Id)
+            .Append(current.TimeZoneId)
+            .Where(z => z.Contains('/', StringComparison.Ordinal) || z == "UTC")
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private async Task SaveAsync()
+    {
+        error = null;
+        saved = false;
+        try
+        {
+            await Admin.SaveSettingsAsync(form);
+            saved = true;
+        }
+        catch (AdminException e)
+        {
+            error = T[$"admin.error.{e.Key}", e.Detail];
+        }
+    }
+}

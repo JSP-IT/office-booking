@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to this project are documented in this file. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-05
+
+First release.
+
+### Added
+
+- Resources: meeting rooms, desks and shared resources with a capacity, location, description, equipment and an
+  optional longest booking time. Resources can be taken out of use without losing their bookings.
+- Find a space: availability of every resource for a chosen date, time and number of people, with filters for
+  type, equipment and name, a day bar of free and booked times, and the next free time of busy resources.
+- Bookings: create, change and cancel with a short form that checks the time while typing. Optional notes, number
+  of attendees and private bookings. Administrators can book for other users.
+- Calendars: a day view of all resources, a week view of one resource and a month overview, with free, own, booked
+  and unavailable times, live updates and booking by clicking a free slot.
+- Recurring bookings: every open day or weekly on chosen weekdays (every 1–4 weeks) up to a date, at most 100
+  dates, with a preview of every date and the option to skip dates that cannot be booked. Cancel one booking or the
+  rest of the series.
+- Booking rules enforced on the server: 15-minute steps, opening hours, unavailable periods, capacity, longest
+  booking time, the booking window (default 180 days ahead) and no overlaps.
+- Double-booking protection in the database: a PostgreSQL exclusion constraint and SQLite triggers, tested with
+  simultaneous requests.
+- Time zones: one office time zone (default Europe/Helsinki); times are stored in UTC, and daylight-saving gaps and
+  repeated hours are handled explicitly.
+- Opening hours per weekday and unavailable periods for the whole office or one resource, with a preview of the
+  affected bookings and the option to cancel them.
+- iCalendar: download one booking or all own bookings as `.ics`, a personal calendar subscription address, and the
+  bookings of a resource for administrators.
+- Optional email confirmations through your own SMTP server, with a calendar attachment; each user can turn them
+  off.
+- Users and roles: employee and administrator, first-run setup of the administrator, password change, account
+  lockout after repeated failed sign-ins, and immediate sign-out when a role changes or an account is deactivated.
+- Privacy: private bookings, optional hiding of organizer names, automatic deletion of old bookings after a
+  retention period (default 365 days), and JSON export of a user's data.
+- Finnish and English user interface, formats and emails.
+- Docker image (chiseled, non-root, health check) and Compose files for SQLite and PostgreSQL; self-contained
+  release packages for Linux, Windows and macOS.
+- Sample data with ten resources, five users and bookings around the current week.

@@ -1,0 +1,335 @@
+@page "/admin/schedule"
+@inject AdminService Admin
+@inject CalendarService Calendar
+@inject SettingsService Settings
+
+<PageTitle>@T["nav.schedule"] – @T["app.name"]</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>@T["nav.schedule"]</h1>
+        <p>@T["admin.schedule.subtitle", Settings.Current.Settings.TimeZoneId]</p>
+    </div>
+</div>
+
+@if (message is not null)
+{
+    <div class="alert alert-ok mb-1" role="status">✓ @message</div>
+}
+
+<div class="stack">
+    <div class="stack">
+        <section class="card card-body stack">
+            <div>
+                <h2>@T["admin.schedule.periods"]</h2>
+                <p class="small muted">@T["admin.schedule.periods_hint"]</p>
+            </div>
+            @if (periods.Count == 0)
+            {
+                <p class="muted small">@T["admin.schedule.no_periods"]</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">@T["admin.schedule.reason"]</th>
+                                <th scope="col">@T["admin.schedule.applies_to"]</th>
+                                <th scope="col">@T["booking.time"]</th>
+                                <th scope="col"><span class="sr-only">@T["admin.delete"]</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in periods)
+                            {
+                                var id = p.Id;
+                                <tr>
+                                    <td>@p.Reason</td>
+                                    <td>@(p.Resource?.Name ?? T["admin.schedule.whole_office"])</td>
+                                    <td class="small">@Range(p.StartUtc, p.EndUtc)</td>
+                                    <td>
+                                        <button type="button" class="btn btn-ghost btn-sm" @onclick="() => DeletePeriodAsync(id)"
+                                                aria-label="@T["admin.schedule.delete_period", p.Reason]">@T["admin.delete"]</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <form class="stack" @onsubmit="AddPeriodAsync">
+                <h3>@T["admin.schedule.new_period"]</h3>
+                @if (periodError is not null)
+                {
+                    <div class="alert alert-error" role="alert">@periodError</div>
+                }
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="p-resource">@T["admin.schedule.applies_to"]</label>
+                        <select id="p-resource" class="input" @bind="periodResource" @bind:after="ClearPreview">
+                            <option value="0">@T["admin.schedule.whole_office"]</option>
+                            @foreach (var r in resources)
+                            {
+                                <option value="@r.Id">@r.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="p-reason">@T["admin.schedule.reason"]</label>
+                        <input id="p-reason" class="input" maxlength="150" required placeholder="@T["admin.schedule.reason_placeholder"]" @bind="periodReason" />
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="p-start-date">@T["admin.schedule.starts"]</label>
+                        <input id="p-start-date" type="date" class="input" required @bind="startDate" @bind:after="StartDateChanged" />
+                    </div>
+                    <div class="field">
+                        <label for="p-start-time">@T["booking.start"]</label>
+                        <select id="p-start-time" class="input" @bind="startMinute" @bind:after="ClearPreview">
+                            @foreach (var m in Minutes(includeMidnight: false))
+                            {
+                                <option value="@m">@Formats.Time(m)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="p-end-date">@T["admin.schedule.ends"]</label>
+                        <input id="p-end-date" type="date" class="input" required @bind="endDate" @bind:after="ClearPreview" />
+                    </div>
+                    <div class="field">
+                        <label for="p-end-time">@T["booking.end"]</label>
+                        <select id="p-end-time" class="input" @bind="endMinute" @bind:after="ClearPreview">
+                            @foreach (var m in Minutes(includeMidnight: true))
+                            {
+                                <option value="@m">@Formats.Time(m)</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                @if (overlapping is not null)
+                {
+                    if (overlapping.Count == 0)
+                    {
+                        <div class="alert alert-info" role="status">@T["admin.schedule.no_overlaps"]</div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-warn stack-sm" role="status">
+                            <strong>@T["admin.schedule.overlaps", overlapping.Count]</strong>
+                            <div class="occurrences">
+                                <ul>
+                                    @foreach (var b in overlapping)
+                                    {
+                                        <li><span>@b.Resource.Name · @b.Title · @b.Organizer.Name</span><span class="nowrap">@Range(b.StartUtc, b.EndUtc)</span></li>
+                                    }
+                                </ul>
+                            </div>
+                            <label class="check">
+                                <input type="checkbox" @bind="cancelBookings" />
+                                <span>@T["admin.schedule.cancel_bookings"]</span>
+                            </label>
+                        </div>
+                    }
+                }
+
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" @onclick="PreviewAsync">@T["admin.schedule.check"]</button>
+                    <button type="submit" class="btn btn-primary">@T["admin.schedule.add_period"]</button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <section>
+        <form class="card card-body stack-sm hours-card" @onsubmit="SaveHoursAsync">
+            <h2>@T["find.hours"]</h2>
+            <p class="small muted">@T["admin.schedule.hours_hint"]</p>
+            @if (hoursError is not null)
+            {
+                <div class="alert alert-error" role="alert">@hoursError</div>
+            }
+            <table class="table small table-compact">
+                <thead>
+                    <tr>
+                        <th scope="col">@T["admin.schedule.day"]</th>
+                        <th scope="col">@T["admin.schedule.open"]</th>
+                        <th scope="col">@T["admin.schedule.opens"]</th>
+                        <th scope="col">@T["admin.schedule.closes"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var h in hours)
+                    {
+                        var day = h;
+                        <tr>
+                            <th scope="row">@Formats.Weekday(day.Day)</th>
+                            <td><input type="checkbox" @bind="day.IsOpen" aria-label="@T["admin.schedule.open_on", Formats.Weekday(day.Day)]" /></td>
+                            <td>
+                                <select class="input" @bind="day.OpensMinute" disabled="@(!day.IsOpen)" aria-label="@T["admin.schedule.opens_on", Formats.Weekday(day.Day)]">
+                                    @foreach (var m in Minutes(includeMidnight: false))
+                                    {
+                                        <option value="@m">@Formats.Time(m)</option>
+                                    }
+                                </select>
+                            </td>
+                            <td>
+                                <select class="input" @bind="day.ClosesMinute" disabled="@(!day.IsOpen)" aria-label="@T["admin.schedule.closes_on", Formats.Weekday(day.Day)]">
+                                    @foreach (var m in Minutes(includeMidnight: true))
+                                    {
+                                        <option value="@m">@Formats.Time(m)</option>
+                                    }
+                                </select>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">@T["app.save"]</button>
+            </div>
+        </form>
+    </section>
+</div>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private static readonly DayOfWeek[] WeekDays =
+        [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private List<OpeningHours> hours = [];
+    private List<UnavailablePeriod> periods = [];
+    private List<Resource> resources = [];
+    private List<Booking>? overlapping;
+    private int periodResource;
+    private string? periodReason;
+    private DateOnly startDate;
+    private int startMinute;
+    private DateOnly endDate;
+    private int endMinute = 1440;
+    private bool cancelBookings;
+    private string? message;
+    private string? hoursError;
+    private string? periodError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var current = Settings.Current.Hours;
+        hours = WeekDays.Select(d => new OpeningHours
+        {
+            Day = d,
+            IsOpen = current[d].IsOpen,
+            OpensMinute = current[d].OpensMinute,
+            ClosesMinute = current[d].ClosesMinute,
+        }).ToList();
+        startDate = Settings.Clock.Today.AddDays(1);
+        endDate = startDate;
+        resources = await Calendar.ResourcesAsync(includeInactive: true);
+        periods = await Admin.PeriodsAsync();
+    }
+
+    private static IEnumerable<int> Minutes(bool includeMidnight)
+    {
+        for (var m = includeMidnight ? BookingService.GridMinutes : 0; m <= (includeMidnight ? 1440 : 1440 - BookingService.GridMinutes); m += BookingService.GridMinutes)
+        {
+            yield return m;
+        }
+    }
+
+    private string Range(DateTime startUtc, DateTime endUtc)
+    {
+        var clock = Settings.Clock;
+        var start = clock.ToLocal(startUtc);
+        var end = clock.ToLocal(endUtc);
+        var startDay = DateOnly.FromDateTime(start);
+        var endDay = DateOnly.FromDateTime(end);
+        return startDay == endDay
+            ? $"{Formats.ShortDay(startDay)} {Formats.Time(start)}–{Formats.Time(end)}"
+            : $"{Formats.ShortDay(startDay)} {Formats.Time(start)} – {Formats.ShortDay(endDay)} {Formats.Time(end)}";
+    }
+
+    private PeriodForm Form() => new()
+    {
+        ResourceId = periodResource == 0 ? null : periodResource,
+        StartDate = startDate,
+        StartMinute = startMinute,
+        EndDate = endMinute == 1440 ? endDate.AddDays(1) : endDate,
+        EndMinute = endMinute == 1440 ? 0 : endMinute,
+        Reason = periodReason ?? "",
+        CancelBookings = cancelBookings,
+    };
+
+    private void StartDateChanged()
+    {
+        if (endDate < startDate)
+        {
+            endDate = startDate;
+        }
+        ClearPreview();
+    }
+
+    private void ClearPreview()
+    {
+        overlapping = null;
+        cancelBookings = false;
+    }
+
+    private async Task PreviewAsync()
+    {
+        periodError = null;
+        try
+        {
+            overlapping = await Admin.OverlappingBookingsAsync(Form());
+        }
+        catch (AdminException e)
+        {
+            periodError = T[$"admin.error.{e.Key}", e.Detail];
+        }
+    }
+
+    private async Task AddPeriodAsync()
+    {
+        periodError = null;
+        message = null;
+        try
+        {
+            var actor = (await AuthState).User.Actor();
+            var cancelled = await Admin.AddPeriodAsync(actor, Form());
+            message = cancelled > 0 ? T["admin.schedule.period_added_cancelled", cancelled] : T["admin.schedule.period_added"];
+            periodReason = null;
+            ClearPreview();
+            periods = await Admin.PeriodsAsync();
+        }
+        catch (AdminException e)
+        {
+            periodError = T[$"admin.error.{e.Key}", e.Detail];
+        }
+    }
+
+    private async Task DeletePeriodAsync(int id)
+    {
+        await Admin.DeletePeriodAsync(id);
+        periods = await Admin.PeriodsAsync();
+        message = T["admin.schedule.period_deleted"];
+    }
+
+    private async Task SaveHoursAsync()
+    {
+        hoursError = null;
+        message = null;
+        try
+        {
+            await Admin.SaveOpeningHoursAsync(hours);
+            message = T["admin.schedule.hours_saved"];
+        }
+        catch (AdminException e)
+        {
+            hoursError = T[$"admin.error.{e.Key}", e.Detail];
+        }
+    }
+}

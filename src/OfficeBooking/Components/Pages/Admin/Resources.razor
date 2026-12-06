@@ -1,0 +1,125 @@
+@page "/admin/resources"
+@inject CalendarService Calendar
+@inject AdminService Admin
+
+<PageTitle>@T["nav.resources"] – @T["app.name"]</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>@T["nav.resources"]</h1>
+        <p>@T["admin.resources.subtitle"]</p>
+    </div>
+    <a class="btn btn-primary" href="/admin/resources/new">+ @T["admin.resources.new"]</a>
+</div>
+
+<div class="layout-2">
+    <section class="card">
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th scope="col">@T["admin.resources.name"]</th>
+                        <th scope="col">@T["admin.resources.type"]</th>
+                        <th scope="col" class="nowrap">@T["admin.resources.capacity"]</th>
+                        <th scope="col">@T["resource.equipment"]</th>
+                        <th scope="col">@T["admin.status"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in resources)
+                    {
+                        <tr>
+                            <td>
+                                <a href="@($"/admin/resources/{r.Id}")"><strong>@r.Name</strong></a>
+                                @if (!string.IsNullOrEmpty(r.Location))
+                                {
+                                    <div class="small muted">@r.Location</div>
+                                }
+                            </td>
+                            <td class="nowrap"><ResourceIcon Type="r.Type" /> @T[$"resource.types.{r.Type}"]</td>
+                            <td>@r.Capacity</td>
+                            <td class="small">@string.Join(", ", r.Equipment.Select(e => e.Name).Order())</td>
+                            <td>
+                                @if (r.IsActive)
+                                {
+                                    <span class="badge badge-ok">@T["admin.active"]</span>
+                                }
+                                else
+                                {
+                                    <span class="badge">@T["admin.inactive"]</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <aside class="stack">
+        <section class="card card-body stack-sm">
+            <h2>@T["resource.equipment"]</h2>
+            <p class="small muted">@T["admin.equipment.hint"]</p>
+            @if (equipment.Count > 0)
+            {
+                <ul class="card-list">
+                    @foreach (var item in equipment)
+                    {
+                        var id = item.Id;
+                        <li class="row-between">
+                            <span>@item.Name</span>
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => DeleteEquipmentAsync(id)"
+                                    aria-label="@T["admin.equipment.delete", item.Name]">×</button>
+                        </li>
+                    }
+                </ul>
+            }
+            <form class="row" @onsubmit="AddEquipmentAsync">
+                <label class="sr-only" for="new-equipment">@T["admin.equipment.new"]</label>
+                <input id="new-equipment" class="input" maxlength="60" placeholder="@T["admin.equipment.new"]" @bind="newEquipment" />
+                <button type="submit" class="btn btn-secondary">@T["admin.add"]</button>
+            </form>
+            @if (error is not null)
+            {
+                <div class="alert alert-error" role="alert">@error</div>
+            }
+        </section>
+    </aside>
+</div>
+
+@code {
+    private List<Resource> resources = [];
+    private List<EquipmentItem> equipment = [];
+    private string? newEquipment;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        resources = await Calendar.ResourcesAsync(includeInactive: true);
+        equipment = await Calendar.EquipmentAsync();
+    }
+
+    private async Task AddEquipmentAsync()
+    {
+        error = null;
+        try
+        {
+            await Admin.AddEquipmentAsync(newEquipment ?? "");
+            newEquipment = null;
+        }
+        catch (AdminException e)
+        {
+            error = T[$"admin.error.{e.Key}", e.Detail];
+        }
+        await LoadAsync();
+    }
+
+    private async Task DeleteEquipmentAsync(int id)
+    {
+        error = null;
+        await Admin.DeleteEquipmentAsync(id);
+        await LoadAsync();
+    }
+}

@@ -1,0 +1,117 @@
+@page "/account"
+@attribute [Authorize]
+@using Microsoft.Extensions.Options
+@using OfficeBooking.Email
+@inject AccountService Accounts
+@inject NavigationManager Navigation
+@inject IOptions<EmailOptions> Email
+
+<PageTitle>@T["account.title"] – @T["app.name"]</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>@T["account.title"]</h1>
+        <p>@T["account.subtitle"]</p>
+    </div>
+</div>
+
+@if (user is not null)
+{
+    <div class="layout-2">
+        <div class="stack">
+            <section class="card card-body stack-sm">
+                <h2>@T["account.profile"]</h2>
+                <table class="table">
+                    <tbody>
+                        <tr><th scope="row">@T["user.name"]</th><td>@user.Name</td></tr>
+                        <tr><th scope="row">@T["user.email"]</th><td>@user.Email</td></tr>
+                        <tr><th scope="row">@T["user.role"]</th><td>@T[$"user.roles.{user.Role}"]</td></tr>
+                    </tbody>
+                </table>
+                <p class="small muted">@T["account.profile_hint"]</p>
+                <div class="form-actions">
+                    <a class="btn btn-secondary" href="/account/password" data-enhance-nav="false">@T["password.title"]</a>
+                </div>
+            </section>
+
+            <section class="card card-body stack-sm">
+                <h2>@T["account.email_title"]</h2>
+                @if (Email.Value.Enabled)
+                {
+                    <label class="check">
+                        <input type="checkbox" checked="@user.EmailConfirmations" @onchange="e => SetEmailAsync((bool)e.Value!)" />
+                        <span>@T["account.email_confirmations"]<br /><span class="hint">@T["account.email_hint"]</span></span>
+                    </label>
+                }
+                else
+                {
+                    <p class="muted small">@T["account.email_off"]</p>
+                }
+            </section>
+
+            <section class="card card-body stack-sm">
+                <h2>@T["account.feed_title"]</h2>
+                <p class="small muted">@T["account.feed_hint"]</p>
+                @if (user.CalendarFeedToken is { } token)
+                {
+                    <div class="field">
+                        <label for="calendar-feed">@T["account.feed_url"]</label>
+                        <input id="calendar-feed" class="input code" readonly value="@($"{Navigation.BaseUri}feed/{token}.ics")" />
+                        <span class="hint">@T["account.feed_secret"]</span>
+                    </div>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-secondary" @onclick="() => SetFeedAsync(true)">@T["account.feed_renew"]</button>
+                        <button type="button" class="btn btn-ghost" @onclick="() => SetFeedAsync(false)">@T["account.feed_off"]</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-primary" @onclick="() => SetFeedAsync(true)">@T["account.feed_on"]</button>
+                    </div>
+                }
+            </section>
+
+            @if (message is not null)
+            {
+                <div class="alert alert-ok" role="status">✓ @message</div>
+            }
+        </div>
+
+        <aside class="stack">
+            <section class="card card-body stack-sm">
+                <h2>@T["account.data_title"]</h2>
+                <p class="small muted">@T["account.data_hint"]</p>
+                <a class="btn btn-secondary" href="/account/data.json" download>@T["account.data_export"]</a>
+                <a class="btn btn-ghost" href="/export/my-bookings.ics" download>@T["bookings.export"]</a>
+            </section>
+        </aside>
+    </div>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private User? user;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var id = (await AuthState).User.Id();
+        user = await Accounts.GetAsync(id);
+    }
+
+    private async Task SetEmailAsync(bool enabled)
+    {
+        await Accounts.SetEmailConfirmationsAsync(user!.Id, enabled);
+        user.EmailConfirmations = enabled;
+        message = T["account.saved"];
+    }
+
+    private async Task SetFeedAsync(bool enabled)
+    {
+        user!.CalendarFeedToken = await Accounts.SetCalendarFeedAsync(user.Id, enabled);
+        message = T[enabled ? "account.feed_created" : "account.feed_removed"];
+    }
+}

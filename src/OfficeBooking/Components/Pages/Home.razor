@@ -1,0 +1,357 @@
+@page "/"
+@attribute [Authorize]
+@implements IDisposable
+@inject CalendarService Calendar
+@inject SettingsService Settings
+@inject BookingEvents Events
+
+<PageTitle>@T["find.title"] – @T["app.name"]</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>@T["find.title"]</h1>
+        <p>@T["find.subtitle"]</p>
+    </div>
+</div>
+
+<div class="layout-2">
+    <div class="stack">
+        <section class="card card-body" aria-label="@T["find.filters"]">
+            <div class="filters">
+                <div class="field">
+                    <label for="f-date">@T["booking.date"]</label>
+                    <input id="f-date" type="date" class="input" @bind="date" @bind:after="DateChanged" />
+                </div>
+                <div class="field">
+                    <label for="f-start">@T["find.from"]</label>
+                    <select id="f-start" class="input" @bind="startMinute" @bind:after="StartChanged">
+                        @foreach (var minute in StartOptions)
+                        {
+                            <option value="@minute">@Formats.Time(minute)</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="f-end">@T["find.to"]</label>
+                    <select id="f-end" class="input" @bind="endMinute" @bind:after="SearchAsync">
+                        @foreach (var minute in EndOptions)
+                        {
+                            <option value="@minute">@Formats.Time(minute)</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="f-people">@T["find.people"]</label>
+                    <input id="f-people" type="number" min="1" max="1000" class="input" @bind="people" @bind:after="SearchAsync" />
+                </div>
+                <div class="field">
+                    <label for="f-search">@T["find.search"]</label>
+                    <input id="f-search" type="search" class="input" placeholder="@T["find.search_placeholder"]" @bind="search" @bind:event="oninput" @bind:after="SearchAsync" />
+                </div>
+            </div>
+            <div class="row-between mt-1">
+                <div class="segmented" role="group" aria-label="@T["find.type"]">
+                    <button type="button" aria-pressed="@(type == null ? "true" : "false")" @onclick="() => SetTypeAsync(null)">@T["find.all_types"]</button>
+                    @foreach (var t in Enum.GetValues<ResourceType>())
+                    {
+                        var value = t;
+                        <button type="button" aria-pressed="@(type == value ? "true" : "false")" @onclick="() => SetTypeAsync(value)">@T[$"resource.types_plural.{value}"]</button>
+                    }
+                </div>
+                @if (equipment.Count > 0)
+                {
+                    <div class="chips" role="group" aria-label="@T["resource.equipment"]">
+                        @foreach (var item in equipment)
+                        {
+                            var id = item.Id;
+                            <label class="chip"><input type="checkbox" checked="@selectedEquipment.Contains(id)" @onchange="e => ToggleEquipmentAsync(id, (bool)e.Value!)" /> @item.Name</label>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+
+        @if (message is not null)
+        {
+            <div class="alert alert-ok" role="status">
+                <span class="grow">✓ @message</span>
+                <a href="/bookings">@T["nav.my_bookings"]</a>
+                <button type="button" class="close" @onclick="() => message = null" aria-label="@T["app.close"]">×</button>
+            </div>
+        }
+
+        <div class="row-between">
+            <h2>@HeadingText</h2>
+            <span class="muted small">@T["find.count", results.Count(r => r.Status == Availability.Available), results.Count]</span>
+        </div>
+
+        @if (loaded && results.Count == 0)
+        {
+            <div class="card card-body muted">@T["find.none"]</div>
+        }
+        <div class="resource-grid">
+            @foreach (var result in results)
+            {
+                var r = result.Resource;
+                <article class="card resource-card @(result.Status == Availability.Available ? "is-available" : "")">
+                    <div class="head">
+                        <div class="row">
+                            <ResourceIcon Type="r.Type" />
+                            <div>
+                                <h3>@r.Name</h3>
+                                <p class="muted small">@T[$"resource.types.{r.Type}"]@(string.IsNullOrEmpty(r.Location) ? "" : $" · {r.Location}")</p>
+                            </div>
+                        </div>
+                        <AvailabilityBadge Status="result.Status" />
+                    </div>
+                    <div class="meta">
+                        <span>👥 @T["resource.capacity_value", r.Capacity]</span>
+                        @if (r.MaxBookingMinutes is { } max)
+                        {
+                            <span>⏱ @T["resource.max_value", Formats.Duration(max)]</span>
+                        }
+                    </div>
+                    @if (r.Equipment.Count > 0)
+                    {
+                        <div class="chips">
+                            @foreach (var e in r.Equipment.OrderBy(e => e.Name))
+                            {
+                                <span class="chip">@e.Name</span>
+                            }
+                        </div>
+                    }
+                    @if (!string.IsNullOrEmpty(r.Description))
+                    {
+                        <p class="small muted">@r.Description</p>
+                    }
+                    <DayBar Segments="result.Day" />
+                    @if (result.Status == Availability.Unavailable && result.Reason is not null)
+                    {
+                        <p class="small">@result.Reason</p>
+                    }
+                    <div class="actions">
+                        @if (result.Status == Availability.Available)
+                        {
+                            <button type="button" class="btn btn-primary" @onclick="() => Open(r.Id, startMinute)">@T["find.book_time", Formats.Time(startMinute), Formats.Time(endMinute)]</button>
+                        }
+                        else if (result.FreeFromMinute is { } free && free + (endMinute - startMinute) <= DayCloses)
+                        {
+                            <button type="button" class="btn btn-secondary" @onclick="() => Open(r.Id, free)">@T["find.book_time", Formats.Time(free), Formats.Time(free + endMinute - startMinute)]</button>
+                        }
+                        <a class="btn btn-ghost" href="@($"/calendar?view=week&resource={r.Id}&date={date:yyyy-MM-dd}")">@T["find.calendar"]</a>
+                    </div>
+                </article>
+            }
+        </div>
+    </div>
+
+    <aside class="stack">
+        <section class="card">
+            <div class="card-head">
+                <h2>@T["find.my_next"]</h2>
+                <a class="small" href="/bookings">@T["app.all"]</a>
+            </div>
+            @if (mine.Count == 0)
+            {
+                <p class="card-body muted small">@T["bookings.none_upcoming"]</p>
+            }
+            else
+            {
+                <ul class="card-list">
+                    @foreach (var b in mine)
+                    {
+                        var clock = Settings.Clock;
+                        <li>
+                            <a href="@($"/bookings/{b.Id}")"><strong>@b.Title</strong></a>
+                            <p class="small muted">@b.Resource.Name</p>
+                            <p class="small">@Formats.ShortDay(clock.LocalDate(b.StartUtc)) @Formats.Time(clock.ToLocal(b.StartUtc))–@Formats.Time(clock.ToLocal(b.EndUtc))</p>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+        <section class="card card-body stack-sm">
+            <h2>@T["find.hours"]</h2>
+            <p class="small muted">@T["find.hours_hint"]</p>
+            <table class="table small">
+                <tbody>
+                    @foreach (var day in WeekDays)
+                    {
+                        var hours = Settings.Current.Hours[day];
+                        <tr>
+                            <td>@Formats.Weekday(day)</td>
+                            <td class="nowrap">@(hours.IsOpen ? $"{Formats.Time(hours.OpensMinute)}–{Formats.Time(hours.ClosesMinute)}" : T["schedule.closed"])</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    </aside>
+</div>
+
+@if (dialogResource is not null)
+{
+    <BookingDialog Resources="resources" ResourceId="dialogResource.Value" Date="date" StartMinute="dialogStart"
+                   EndMinute="dialogStart + (endMinute - startMinute)" Attendees="people > 1 ? people : null"
+                   OnDone="DoneAsync" OnClose="() => dialogResource = null" />
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private static readonly DayOfWeek[] WeekDays =
+        [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private Actor actor = new(0, false);
+    private DateOnly date;
+    private int startMinute;
+    private int endMinute;
+    private int people = 1;
+    private string? search;
+    private ResourceType? type;
+    private readonly HashSet<int> selectedEquipment = [];
+    private List<EquipmentItem> equipment = [];
+    private List<Resource> resources = [];
+    private List<ResourceAvailability> results = [];
+    private List<Booking> mine = [];
+    private bool loaded;
+    private string? message;
+    private int? dialogResource;
+    private int dialogStart;
+
+    private int DayOpens => Settings.Current.HoursOn(date) is { IsOpen: true } h ? h.OpensMinute : 0;
+
+    private int DayCloses => Settings.Current.HoursOn(date) is { IsOpen: true } h ? h.ClosesMinute : 1440;
+
+    private string HeadingText => T["find.results", Formats.LongDate(date), Formats.Time(startMinute), Formats.Time(endMinute)];
+
+    private IEnumerable<int> StartOptions
+    {
+        get
+        {
+            for (var m = DayOpens; m < DayCloses; m += BookingService.GridMinutes)
+            {
+                yield return m;
+            }
+        }
+    }
+
+    private IEnumerable<int> EndOptions
+    {
+        get
+        {
+            for (var m = startMinute + BookingService.GridMinutes; m <= DayCloses; m += BookingService.GridMinutes)
+            {
+                yield return m;
+            }
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        actor = (await AuthState).User.Actor();
+        (date, startMinute) = NextFreeStart();
+        endMinute = Math.Min(startMinute + 60, DayCloses);
+        equipment = await Calendar.EquipmentAsync();
+        resources = await Calendar.ResourcesAsync();
+        await SearchAsync();
+        Events.ResourcesChanged += OnResourcesChanged;
+    }
+
+    /// <summary>The next 15-minute slot within opening hours, today or on the next open day.</summary>
+    private (DateOnly, int) NextFreeStart()
+    {
+        var clock = Settings.Clock;
+        var snapshot = Settings.Current;
+        var day = clock.Today;
+        var now = clock.LocalNow;
+        var minute = (((now.Hour * 60) + now.Minute + BookingService.GridMinutes - 1) / BookingService.GridMinutes) * BookingService.GridMinutes;
+        for (var i = 0; i < 14; i++, day = day.AddDays(1), minute = 0)
+        {
+            var hours = snapshot.HoursOn(day);
+            if (hours.IsOpen && Math.Max(minute, hours.OpensMinute) + 30 <= hours.ClosesMinute)
+            {
+                return (day, Math.Max(minute, hours.OpensMinute));
+            }
+        }
+        return (clock.Today, 8 * 60);
+    }
+
+    private async Task DateChanged()
+    {
+        if (startMinute < DayOpens || startMinute >= DayCloses)
+        {
+            startMinute = DayOpens;
+        }
+        await StartChanged();
+    }
+
+    private async Task StartChanged()
+    {
+        var length = Math.Max(endMinute - startMinute, 60);
+        if (endMinute <= startMinute)
+        {
+            endMinute = Math.Min(startMinute + length, DayCloses);
+        }
+        await SearchAsync();
+    }
+
+    private async Task SetTypeAsync(ResourceType? value)
+    {
+        type = value;
+        await SearchAsync();
+    }
+
+    private async Task ToggleEquipmentAsync(int id, bool on)
+    {
+        if (on)
+        {
+            selectedEquipment.Add(id);
+        }
+        else
+        {
+            selectedEquipment.Remove(id);
+        }
+        await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        results = await Calendar.FindAsync(new FindQuery
+        {
+            Date = date,
+            StartMinute = startMinute,
+            EndMinute = endMinute,
+            Type = type,
+            MinCapacity = Math.Max(people, 1),
+            EquipmentIds = selectedEquipment.ToList(),
+            Search = search,
+        });
+        mine = await Calendar.MyBookingsAsync(actor, upcoming: true, limit: 4);
+        loaded = true;
+    }
+
+    private void Open(int resourceId, int start)
+    {
+        message = null;
+        dialogStart = start;
+        dialogResource = resourceId;
+    }
+
+    private async Task DoneAsync(string text)
+    {
+        dialogResource = null;
+        message = text;
+        await SearchAsync();
+    }
+
+    private void OnResourcesChanged(IReadOnlyCollection<int> ids) =>
+        _ = InvokeAsync(async () =>
+        {
+            await SearchAsync();
+            StateHasChanged();
+        });
+
+    public void Dispose() => Events.ResourcesChanged -= OnResourcesChanged;
+}
