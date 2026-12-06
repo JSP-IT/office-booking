@@ -6,6 +6,7 @@
 @using Microsoft.AspNetCore.Authentication.Cookies
 @inject AccountService Accounts
 @inject NavigationManager Navigation
+@inject SuiteSettings Suite
 
 <PageTitle>@T["setup.title"] – @T["app.name"]</PageTitle>
 
@@ -65,7 +66,7 @@
     protected override async Task OnInitializedAsync()
     {
         Input ??= new();
-        if (await Accounts.AnyUsersAsync())
+        if (!Suite.LocalLogin || await Accounts.AnyUsersAsync())
         {
             Navigation.NavigateTo("/login");
         }
@@ -73,6 +74,10 @@
 
     private async Task CreateAsync()
     {
+        if (!Suite.LocalLogin)
+        {
+            return;
+        }
         if (string.IsNullOrWhiteSpace(Input.Name) || Input.Name.Trim().Length > 100
             || !System.Net.Mail.MailAddress.TryCreate(Input.Email.Trim(), out _))
         {

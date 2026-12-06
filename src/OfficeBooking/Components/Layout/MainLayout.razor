@@ -1,5 +1,6 @@
 @inherits LayoutComponentBase
 @inject NavigationManager Navigation
+@inject SuiteSettings Suite
 
 <a class="skip-link" href="@SkipHref">@T["nav.skip"]</a>
 <header class="topbar">
@@ -16,6 +17,10 @@
                     <NavLink href="/bookings">@T["nav.my_bookings"]</NavLink>
                 </nav>
                 <div class="nav-right">
+                    @if (Suite.SuiteUrl.Length > 0)
+                    {
+                        <a class="suite-link" href="@(Suite.SuiteUrl + "/")">@T["sso.suite_link"]</a>
+                    }
                     <LanguageSwitch />
                     @if (context.User.IsAdmin())
                     {
@@ -55,6 +60,10 @@
                             <NavLink href="/admin/settings">@T["nav.settings"]</NavLink>
                         }
                         <NavLink href="/account">@T["nav.account"]</NavLink>
+                        @if (Suite.SuiteUrl.Length > 0)
+                        {
+                            <a href="@(Suite.SuiteUrl + "/")">@T["sso.suite_link"]</a>
+                        }
                         <form method="post" action="/logout">
                             <AntiforgeryToken />
                             <button type="submit">@T["nav.sign_out"] (@context.User.Identity?.Name)</button>

@@ -3,6 +3,7 @@
 @inject AdminService Admin
 @inject AccountService Accounts
 @inject NavigationManager Navigation
+@inject SuiteSettings Suite
 
 <PageTitle>@Heading – @T["app.name"]</PageTitle>
 
@@ -45,6 +46,10 @@ else if (loaded)
                         }
                     </select>
                     <span class="hint">@T["admin.users.role_hint"]</span>
+                    @if (Suite.Enabled && (!Suite.LocalLogin || linked))
+                    {
+                        <span class="hint">@T["admin.users.role_sso_hint"]</span>
+                    }
                 </div>
                 <div class="field">
                     <label for="u-locale">@T["user.language"]</label>
@@ -56,12 +61,15 @@ else if (loaded)
                     </select>
                 </div>
             </div>
-            <div class="field">
-                <label for="u-password">@(Id is null ? T["user.password"] : T["admin.users.new_password"])</label>
-                <input id="u-password" type="password" class="input" autocomplete="new-password" minlength="@AccountService.MinPasswordLength"
-                       required="@(Id is null)" @bind="password" />
-                <span class="hint">@(Id is null ? T["user.password_hint", AccountService.MinPasswordLength] : T["admin.users.password_hint", AccountService.MinPasswordLength])</span>
-            </div>
+            @if (Suite.LocalLogin)
+            {
+                <div class="field">
+                    <label for="u-password">@(Id is null ? T["user.password"] : T["admin.users.new_password"])</label>
+                    <input id="u-password" type="password" class="input" autocomplete="new-password" minlength="@AccountService.MinPasswordLength"
+                           required="@(Id is null)" @bind="password" />
+                    <span class="hint">@(Id is null ? T["user.password_hint", AccountService.MinPasswordLength] : T["admin.users.password_hint", AccountService.MinPasswordLength])</span>
+                </div>
+            }
             <label class="check">
                 <input type="checkbox" @bind="active" />
                 <span>@T["admin.users.active"]<br /><span class="hint">@T["admin.users.active_hint"]</span></span>
@@ -113,6 +121,7 @@ else if (loaded)
     private string locale = Text.CurrentLanguage;
     private string? password;
     private bool active = true;
+    private bool linked;
     private bool loaded;
     private bool notFound;
     private bool confirmDelete;
@@ -135,6 +144,13 @@ else if (loaded)
             role = user.Role;
             locale = user.Locale;
             active = user.IsActive;
+            linked = user.OidcSubject is not null;
+        }
+        else if (!Suite.LocalLogin)
+        {
+            // People come from single sign-on; they cannot be added here.
+            notFound = true;
+            return;
         }
         loaded = true;
     }
@@ -153,7 +169,7 @@ else if (loaded)
                 Locale = locale,
                 IsActive = active,
                 Password = string.IsNullOrEmpty(password) ? null : password,
-            });
+            }, Suite.LocalLogin);
             Navigation.NavigateTo("/admin/users");
         }
         catch (AdminException e)

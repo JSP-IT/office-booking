@@ -30,8 +30,14 @@ exports, emails, error messages or logs), and denial of service through a single
 - **Authentication:** every page except sign-in, first-run setup, the health check and the calendar feed requires a
   signed-in user. Passwords are hashed with PBKDF2 (ASP.NET Core Identity's password hasher) and must be at least 10
   characters. After five failed sign-ins the account is locked for 15 minutes, and sign-in and setup posts are rate
-  limited per IP address. Unknown email addresses take as long to check as known ones.
+  limited per IP address. Unknown email addresses take as long to check as known ones. With single sign-on
+  (`OIDC_ISSUER`), sign-in uses the OpenID Connect authorization code flow with PKCE, `state` and `nonce`, and ID
+  tokens are checked for their signature, issuer, audience, expiry and nonce before anyone is linked or created;
+  the suite summary endpoint accepts only signed access tokens whose audience includes the application's client.
+  With single sign-on only (`AUTH_LOCAL_LOGIN=false`) there is no password sign-in and no setup page.
 - **Sessions:** an encrypted, `HttpOnly`, `SameSite=Strict` cookie (`Secure` when `Security__SecureCookies=true`).
+  With single sign-on the cookie is `SameSite=Lax`, because the session starts on the provider's cross-site
+  redirect back to the application; Lax still keeps it out of cross-site form posts.
   Every request and every open interactive page re-checks the account's security stamp, so changing the password or
   role, or deactivating the account, ends the other sessions.
 - **Authorization:** checked on the server for every action. Employees can change and cancel only their own
@@ -50,7 +56,7 @@ exports, emails, error messages or logs), and denial of service through a single
 ## Operating it securely
 
 - Serve the application over HTTPS through a reverse proxy, and set `Security__SecureCookies=true` and
-  `Security__TrustedProxies`.
+  `Security__TrustedProxies` (or `Security__TrustedNetworks`).
 - Keep the data volume (database and `keys`) private and backed up.
 - Never enable `Seed__SampleData` in production: the sample users have a published password.
 - Keep the image up to date; Dependabot proposes updates to the .NET packages and the base images.

@@ -9,6 +9,7 @@ using OfficeBooking.Data;
 using OfficeBooking.Domain;
 using OfficeBooking.Localization;
 using OfficeBooking.Scheduling;
+using OfficeBooking.Suite;
 
 namespace OfficeBooking;
 
@@ -19,11 +20,14 @@ public static class Endpoints
 
     public static void Map(WebApplication app)
     {
-        app.MapPost("/logout", async (HttpContext context, IAntiforgery antiforgery) =>
+        app.MapPost("/logout", async (HttpContext context, IAntiforgery antiforgery, SuiteSettings suite) =>
         {
             await antiforgery.ValidateRequestAsync(context);
+            // A session from single sign-on also ends at the provider, which then sends the browser back here.
+            var idToken = await SingleSignOn.SessionIdTokenAsync(context);
             await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            return Results.LocalRedirect("/login");
+            var endSession = await SingleSignOn.EndSessionUrlAsync(context, suite, idToken);
+            return endSession is null ? Results.LocalRedirect("/login") : Results.Redirect(endSession);
         });
 
         app.MapPost("/language", async (HttpContext context, IAntiforgery antiforgery, IDbContextFactory<BookingDbContext> dbFactory) =>

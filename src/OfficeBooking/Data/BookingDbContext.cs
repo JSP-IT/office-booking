@@ -47,9 +47,12 @@ public class BookingDbContext(DbContextOptions options) : DbContext(options)
             user.Property(u => u.Locale).HasMaxLength(5);
             user.Property(u => u.SecurityStamp).HasMaxLength(64);
             user.Property(u => u.CalendarFeedToken).HasMaxLength(64);
+            user.Property(u => u.OidcSubject).HasMaxLength(255);
             user.HasIndex(u => u.Email).IsUnique();
             user.HasIndex(u => u.CalendarFeedToken).IsUnique();
+            user.HasIndex(u => u.OidcSubject).IsUnique();
             user.Ignore(u => u.IsAdmin);
+            user.Ignore(u => u.HasPassword);
         });
 
         modelBuilder.Entity<Resource>(resource =>

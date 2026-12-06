@@ -369,6 +369,10 @@ namespace OfficeBooking.Migrations.Sqlite
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("OidcSubject")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -388,6 +392,9 @@ namespace OfficeBooking.Migrations.Sqlite
                         .IsUnique();
 
                     b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.HasIndex("OidcSubject")
                         .IsUnique();
 
                     b.ToTable("Users");

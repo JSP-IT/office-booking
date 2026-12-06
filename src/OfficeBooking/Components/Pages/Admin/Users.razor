@@ -1,6 +1,7 @@
 @page "/admin/users"
 @inject AdminService Admin
 @inject SettingsService Settings
+@inject SuiteSettings Suite
 
 <PageTitle>@T["nav.users"] – @T["app.name"]</PageTitle>
 
@@ -8,8 +9,15 @@
     <div>
         <h1>@T["nav.users"]</h1>
         <p>@T["admin.users.subtitle"]</p>
+        @if (!Suite.LocalLogin)
+        {
+            <p class="small">@T["admin.users.sso_managed"]</p>
+        }
     </div>
-    <a class="btn btn-primary" href="/admin/users/new">+ @T["admin.users.new"]</a>
+    @if (Suite.LocalLogin)
+    {
+        <a class="btn btn-primary" href="/admin/users/new">+ @T["admin.users.new"]</a>
+    }
 </div>
 
 <section class="card">

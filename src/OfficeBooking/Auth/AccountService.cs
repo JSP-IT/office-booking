@@ -15,6 +15,22 @@ public enum LoginOutcome
     Locked,
 }
 
+public enum SsoLinkOutcome
+{
+    Success,
+
+    /// <summary>A user has the email address, but the provider has not verified it, so it cannot be linked.</summary>
+    EmailUnverified,
+
+    /// <summary>The user with the email address is linked to another single sign-on account.</summary>
+    EmailLinkedToOther,
+
+    /// <summary>The user is deactivated in the app.</summary>
+    Inactive,
+}
+
+public sealed record SsoLinkResult(SsoLinkOutcome Outcome, User? User);
+
 /// <summary>Passwords, sign-in with lockout, and the claims of the sign-in cookie.</summary>
 public sealed class AccountService(IDbContextFactory<BookingDbContext> dbFactory, TimeProvider time)
 {
@@ -58,7 +74,7 @@ public sealed class AccountService(IDbContextFactory<BookingDbContext> dbFactory
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var user = await db.Users.SingleOrDefaultAsync(u => u.Email == normalized, ct);
 
-        if (user is null || !user.IsActive)
+        if (user is null || !user.IsActive || !user.HasPassword)
         {
             Hasher.VerifyHashedPassword(new User { Name = "", Email = "" }, DummyHash, password);
             return (LoginOutcome.Invalid, null);
@@ -160,13 +176,83 @@ public sealed class AccountService(IDbContextFactory<BookingDbContext> dbFactory
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId && u.IsActive, ct);
-        if (user is null || Hasher.VerifyHashedPassword(user, user.PasswordHash, current) == PasswordVerificationResult.Failed)
+        if (user is null || !user.HasPassword || Hasher.VerifyHashedPassword(user, user.PasswordHash, current) == PasswordVerificationResult.Failed)
         {
             return null;
         }
         SetPassword(user, next);
         await db.SaveChangesAsync(ct);
         return user;
+    }
+
+    /// <summary>
+    /// Finds or creates the local user of a single sign-on identity and brings their name, email address and role up
+    /// to date: (1) the user linked to the subject; (2) otherwise the user with the email address, if the provider
+    /// has verified it, which then gets linked; (3) otherwise a new user without a password. The provider decides
+    /// the role, so the last-administrator rule does not apply. A deactivated user stays deactivated.
+    /// </summary>
+    public async Task<SsoLinkResult> LinkSingleSignOnAsync(string subject, string email, bool emailVerified, string? name, UserRole role,
+        string locale, bool signIn, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subject);
+        email = NormalizeEmail(email);
+        ArgumentException.ThrowIfNullOrEmpty(email);
+        name = string.IsNullOrWhiteSpace(name) ? email : name.Trim();
+        if (name.Length > 100)
+        {
+            name = name[..100];
+        }
+
+        var now = time.GetUtcNow().UtcDateTime;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var user = await db.Users.SingleOrDefaultAsync(u => u.OidcSubject == subject, ct);
+        if (user is not null)
+        {
+            // Take a changed address only if no other user has it.
+            if (user.Email != email && !await db.Users.AnyAsync(u => u.Email == email && u.Id != user.Id, ct))
+            {
+                user.Email = email;
+            }
+        }
+        else
+        {
+            user = await db.Users.SingleOrDefaultAsync(u => u.Email == email, ct);
+            if (user is null)
+            {
+                user = new User { Name = name, Email = email, OidcSubject = subject, Role = role, Locale = Localization.Text.Normalize(locale), CreatedUtc = now };
+                db.Users.Add(user);
+            }
+            else if (user.OidcSubject is not null)
+            {
+                return new(SsoLinkOutcome.EmailLinkedToOther, null);
+            }
+            else if (!emailVerified)
+            {
+                return new(SsoLinkOutcome.EmailUnverified, null);
+            }
+            else
+            {
+                user.OidcSubject = subject;
+            }
+        }
+
+        if (!user.IsActive)
+        {
+            return new(SsoLinkOutcome.Inactive, null);
+        }
+        if (user.Role != role)
+        {
+            // Like a role change by an administrator, this ends the user's other sessions.
+            user.Role = role;
+            user.SecurityStamp = NewToken();
+        }
+        user.Name = name;
+        if (signIn)
+        {
+            user.LastLoginUtc = now;
+        }
+        await db.SaveChangesAsync(ct);
+        return new(SsoLinkOutcome.Success, user);
     }
 
     public async Task SetEmailConfirmationsAsync(int userId, bool enabled, CancellationToken ct = default)

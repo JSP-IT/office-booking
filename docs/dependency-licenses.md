@@ -1,7 +1,7 @@
 # Dependency licences
 
 Office Booking is released under the [MIT licence](../LICENSE). This page records the licence review of its
-dependencies for v0.1.0. `scripts/check-licenses.cs` checks every package in the lock files (direct and
+dependencies for v0.2.0. `scripts/check-licenses.cs` checks every package in the lock files (direct and
 transitive, including test and build-time packages) against the allowed list in CI, so a new dependency with
 another licence fails the build.
 
@@ -18,6 +18,8 @@ distributing the application under MIT.
 | Microsoft.EntityFrameworkCore.Sqlite | 10.0.15 | MIT |
 | Npgsql.EntityFrameworkCore.PostgreSQL (and Npgsql) | 10.0.4 | PostgreSQL |
 | MailKit (and MimeKit) | 5.0.0 | MIT |
+| Microsoft.AspNetCore.Authentication.OpenIdConnect, Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | MIT |
+| Microsoft.IdentityModel (Protocols, Protocols.OpenIdConnect, JsonWebTokens, Tokens, Logging, Abstractions), System.IdentityModel.Tokens.Jwt | 8.19.2 | MIT |
 
 Their dependencies are under MIT, except SQLitePCLRaw (Apache-2.0), which bundles the SQLite library itself (public
 domain). The release packages are self-contained and include the .NET runtime (MIT); the Docker image is based on
