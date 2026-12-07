@@ -284,6 +284,7 @@
   "login.invalid": "The email address or password is wrong.",
   "login.locked": "Too many failed attempts. Try again in {0} minutes.",
   "login.password_changed": "Password changed. Sign in again.",
+  "login.signed_out": "You have signed out.",
   "login.submit": "Sign in",
   "login.subtitle": "Book rooms, desks and shared resources.",
   "login.title": "Sign in",

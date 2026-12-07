@@ -26,6 +26,8 @@ public static class Endpoints
             // A session from single sign-on also ends at the provider, which then sends the browser back here.
             var idToken = await SingleSignOn.SessionIdTokenAsync(context);
             await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            // The sign-in page shows a notice for it, also when the provider sends the browser to the start page.
+            SingleSignOn.RememberSignOut(context);
             var endSession = await SingleSignOn.EndSessionUrlAsync(context, suite, idToken);
             return endSession is null ? Results.LocalRedirect("/login") : Results.Redirect(endSession);
         });

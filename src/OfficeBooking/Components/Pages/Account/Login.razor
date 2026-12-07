@@ -30,6 +30,10 @@
     {
         <div class="alert alert-ok" role="status">@T["login.password_changed"]</div>
     }
+    else if (signedOut)
+    {
+        <div class="alert alert-ok" role="status">@T["login.signed_out"]</div>
+    }
 
     @if (Suite.Enabled)
     {
@@ -73,6 +77,7 @@
     private bool Changed { get; set; }
 
     private string? message;
+    private bool signedOut;
 
     private string SsoHref => SingleSignOn.LoginPath.TrimStart('/')
         + (Endpoints.IsLocal(ReturnUrl) ? "?next=" + Uri.EscapeDataString(ReturnUrl!) : "");
@@ -87,9 +92,23 @@
     protected override async Task OnInitializedAsync()
     {
         Input ??= new();
-        if (Suite.LocalLogin && HttpMethods.IsGet(HttpContext.Request.Method) && !await Accounts.AnyUsersAsync())
+        if (!HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            return;
+        }
+        if (Suite.LocalLogin && !await Accounts.AnyUsersAsync())
         {
             Navigation.NavigateTo("/setup");
+        }
+        else if (SingleSignOn.TakeSignedOut(HttpContext))
+        {
+            // After signing out the page stays, with its notice: the provider's session has ended too.
+            signedOut = true;
+        }
+        else if (!Changed && HttpContext.User.Identity?.IsAuthenticated != true
+            && SingleSignOn.AutomaticSignInUrl(HttpContext, Suite, ReturnUrl) is { } sso)
+        {
+            Navigation.NavigateTo(sso, forceLoad: true);
         }
     }
 
