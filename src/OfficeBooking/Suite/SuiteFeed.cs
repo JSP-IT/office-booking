@@ -31,6 +31,9 @@ public static class SuiteFeed
     public const int MaxTitle = 160;
     public const int MaxDetail = 200;
 
+    /// <summary>The answer to a <c>tz</c> parameter that is not an IANA time zone.</summary>
+    public const string ZoneProblem = "tz must be an IANA time zone, such as Europe/Helsinki.";
+
     public static void MapSuiteFeed(this IEndpointRouteBuilder app) =>
         app.MapGet(Path, async (HttpContext http, SuiteSettings suite, AccountService accounts, IDbContextFactory<BookingDbContext> dbFactory,
             SettingsService settings, TimeProvider time, IConfiguration configuration, string? date, string? tz, CancellationToken ct) =>
@@ -63,11 +66,7 @@ public static class SuiteFeed
         var now = clock.UtcNow;
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var bookings = await db.Bookings.AsNoTracking().Include(b => b.Resource)
-            .Where(b => b.OrganizerId == userId && b.Status == BookingStatus.Active && b.StartUtc < end && b.EndUtc > start)
-            .OrderBy(b => b.StartUtc).ThenBy(b => b.Id)
-            .Take(MaxItems)
-            .ToListAsync(ct);
+        var agenda = await AgendaAsync(db, userId, start, end, clock, publicUrl, MaxItems, ct);
         var cancelled = await db.Bookings.AsNoTracking().Include(b => b.Resource).Include(b => b.CancelledBy)
             .Where(b => b.OrganizerId == userId && b.Status == BookingStatus.Cancelled && b.CancelledById != userId
                 && b.CancelledUtc >= start && b.CancelledUtc < end && b.CancelledUtc <= now)
@@ -75,17 +74,6 @@ public static class SuiteFeed
             .Take(MaxItems)
             .ToListAsync(ct);
 
-        string Url(Booking b) => $"{publicUrl}/bookings/{b.Id.ToString(CultureInfo.InvariantCulture)}";
-        var agenda = bookings.Select(b => (At: b.StartUtc, Item: new FeedItem(
-            $"booking:{b.Id.ToString(CultureInfo.InvariantCulture)}",
-            "agenda",
-            Rfc3339(b.StartUtc, clock.Zone),
-            Rfc3339(b.EndUtc, clock.Zone),
-            false,
-            Limit(b.Title, MaxTitle),
-            Limit(b.Resource.Name, MaxDetail),
-            "neutral",
-            Url(b))));
         var activity = cancelled.Select(b => (At: b.CancelledUtc!.Value, Item: new FeedItem(
             $"booking:{b.Id.ToString(CultureInfo.InvariantCulture)}:cancelled",
             "activity",
@@ -95,10 +83,50 @@ public static class SuiteFeed
             Limit(Text.Format(language, "suite.feed_cancelled", b.Title), MaxTitle),
             Limit(CancelledDetail(b, clock, language), MaxDetail),
             "warning",
-            Url(b))));
+            BookingUrl(publicUrl, b))));
 
-        // By the instant, not the text: the offset can change during the day.
-        return [.. agenda.Concat(activity).OrderBy(e => e.At).ThenBy(e => e.Item.Id, StringComparer.Ordinal).Take(MaxItems).Select(e => e.Item)];
+        return Sorted(agenda.Concat(activity), MaxItems);
+    }
+
+    /// <summary>
+    /// The person's active bookings that overlap the UTC range [start, end), as timed agenda items with their own start
+    /// and end and the resource as the detail, linked to the booking: at most <paramref name="max"/>, the earliest first.
+    /// The feed (one day) and the agenda (a range of days) share them, so a booking has the same id in both.
+    /// </summary>
+    public static async Task<List<(DateTime At, FeedItem Item)>> AgendaAsync(BookingDbContext db, int userId, DateTime start, DateTime end,
+        OfficeClock clock, string publicUrl, int max, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(clock);
+        var bookings = await db.Bookings.AsNoTracking().Include(b => b.Resource)
+            .Where(b => b.OrganizerId == userId && b.Status == BookingStatus.Active && b.StartUtc < end && b.EndUtc > start)
+            .OrderBy(b => b.StartUtc).ThenBy(b => b.Id)
+            .Take(max)
+            .ToListAsync(ct);
+        return [.. bookings.Select(b => (b.StartUtc, new FeedItem(
+            $"booking:{b.Id.ToString(CultureInfo.InvariantCulture)}",
+            "agenda",
+            Rfc3339(b.StartUtc, clock.Zone),
+            Rfc3339(b.EndUtc, clock.Zone),
+            false,
+            Limit(b.Title, MaxTitle),
+            Limit(b.Resource.Name, MaxDetail),
+            "neutral",
+            BookingUrl(publicUrl, b))))];
+    }
+
+    /// <summary>
+    /// The items by their instant, not by the text (the offset can change during the day), then by id; at most
+    /// <paramref name="max"/>.
+    /// </summary>
+    public static List<FeedItem> Sorted(IEnumerable<(DateTime At, FeedItem Item)> items, int max) =>
+        [.. items.OrderBy(e => e.At).ThenBy(e => e.Item.Id, StringComparer.Ordinal).Take(max).Select(e => e.Item)];
+
+    /// <summary>The address of the booking's page.</summary>
+    public static string BookingUrl(string publicUrl, Booking booking)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        return $"{publicUrl}/bookings/{booking.Id.ToString(CultureInfo.InvariantCulture)}";
     }
 
     /// <summary>"Spruce, 22 Mar 2027 09:00 · cancelled by Helen": the resource, the booking's start and who cancelled it.</summary>
@@ -123,15 +151,12 @@ public static class SuiteFeed
         clock = office;
         day = default;
         problem = "";
-        if (!string.IsNullOrEmpty(tz))
+        if (ClockFor(tz, office, time) is not { } requested)
         {
-            if (FindZone(tz) is not { } zone)
-            {
-                problem = "tz must be an IANA time zone, such as Europe/Helsinki.";
-                return false;
-            }
-            clock = new OfficeClock(zone, time);
+            problem = ZoneProblem;
+            return false;
         }
+        clock = requested;
 
         if (string.IsNullOrEmpty(date))
         {
@@ -145,6 +170,13 @@ public static class SuiteFeed
         }
         return true;
     }
+
+    /// <summary>
+    /// The clock of the <c>tz</c> parameter (an IANA time zone), or the organisation's clock without it; null for a
+    /// time zone that is not known.
+    /// </summary>
+    public static OfficeClock? ClockFor(string? tz, OfficeClock office, TimeProvider time) =>
+        string.IsNullOrEmpty(tz) ? office : FindZone(tz) is { } zone ? new OfficeClock(zone, time) : null;
 
     /// <summary>An IANA time zone of the system by its id, or null.</summary>
     public static TimeZoneInfo? FindZone(string id) =>

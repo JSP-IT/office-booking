@@ -45,7 +45,8 @@ public sealed class SmtpTransport(IOptions<EmailOptions> options) : IEmailTransp
 /// <summary>
 /// Sends booking confirmations and cancellations by email, with an iCalendar attachment, to organizers who have
 /// not turned them off. Messages are queued and sent in the background, so a slow or unavailable mail server never
-/// delays a booking. Does nothing when email is not configured.
+/// delays a booking. Does nothing when email is not configured. The demo data of JSP Business Suite never sends
+/// email: its bookings are left out, and so are its fictitious users, whose addresses end in .invalid.
 /// </summary>
 public sealed class EmailNotifier(
     IOptions<EmailOptions> options,
@@ -84,13 +85,16 @@ public sealed class EmailNotifier(
         }
     }
 
-    internal async Task<MimeMessage?> BuildAsync(BookingChange change, IReadOnlyList<int> ids, CancellationToken ct)
+    /// <summary>The message about the change of the bookings, or null when no one is to get one.</summary>
+    public async Task<MimeMessage?> BuildAsync(BookingChange change, IReadOnlyList<int> ids, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(ids);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var bookings = await db.Bookings.AsNoTracking().Include(b => b.Resource).Include(b => b.Organizer)
-            .Where(b => ids.Contains(b.Id)).OrderBy(b => b.StartUtc).ToListAsync(ct);
+            .Where(b => ids.Contains(b.Id) && !b.IsDemo).OrderBy(b => b.StartUtc).ToListAsync(ct);
         var organizer = bookings.FirstOrDefault()?.Organizer;
-        if (organizer is null || !organizer.IsActive || !organizer.EmailConfirmations)
+        if (organizer is null || !organizer.IsActive || !organizer.EmailConfirmations || organizer.IsDemo
+            || organizer.Email.EndsWith(".invalid", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }

@@ -31,6 +31,9 @@ public sealed class Resource
     public List<EquipmentItem> Equipment { get; set; } = [];
 
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Added by the JSP Business Suite demo data, which removes it again.</summary>
+    public bool IsDemo { get; set; }
 }
 
 /// <summary>Equipment that a resource can have, for example a projector or a height-adjustable desk.</summary>
@@ -39,6 +42,9 @@ public sealed class EquipmentItem
     public int Id { get; set; }
 
     public required string Name { get; set; }
+
+    /// <summary>Added by the JSP Business Suite demo data, which removes it again.</summary>
+    public bool IsDemo { get; set; }
 
     public List<Resource> Resources { get; set; } = [];
 }

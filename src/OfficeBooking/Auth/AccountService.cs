@@ -27,6 +27,9 @@ public enum SsoLinkOutcome
 
     /// <summary>The user is deactivated in the app.</summary>
     Inactive,
+
+    /// <summary>The email address belongs to a fictitious user of the demo data, which no one can sign in as.</summary>
+    DemoUser,
 }
 
 public sealed record SsoLinkResult(SsoLinkOutcome Outcome, User? User);
@@ -188,8 +191,9 @@ public sealed class AccountService(IDbContextFactory<BookingDbContext> dbFactory
     /// <summary>
     /// Finds or creates the local user of a single sign-on identity and brings their name, email address and role up
     /// to date: (1) the user linked to the subject; (2) otherwise the user with the email address, if the provider
-    /// has verified it, which then gets linked; (3) otherwise a new user without a password. The provider decides
-    /// the role, so the last-administrator rule does not apply. A deactivated user stays deactivated.
+    /// has verified it and it is not a demo user, which then gets linked; (3) otherwise a new user without a password.
+    /// The provider decides the role, so the last-administrator rule does not apply. A deactivated user stays
+    /// deactivated.
     /// </summary>
     public async Task<SsoLinkResult> LinkSingleSignOnAsync(string subject, string email, bool emailVerified, string? name, UserRole role,
         string locale, bool signIn, CancellationToken ct = default)
@@ -221,6 +225,10 @@ public sealed class AccountService(IDbContextFactory<BookingDbContext> dbFactory
             {
                 user = new User { Name = name, Email = email, OidcSubject = subject, Role = role, Locale = Localization.Text.Normalize(locale), CreatedUtc = now };
                 db.Users.Add(user);
+            }
+            else if (user.IsDemo)
+            {
+                return new(SsoLinkOutcome.DemoUser, null);
             }
             else if (user.OidcSubject is not null)
             {
