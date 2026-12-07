@@ -27,48 +27,71 @@ public static class SuiteSummary
         app.MapGet(Path, async (HttpContext http, SuiteSettings suite, AccountService accounts, IDbContextFactory<BookingDbContext> dbFactory,
             SettingsService settings, CalendarService calendar, IConfiguration configuration, CancellationToken ct) =>
         {
-            // Plain API answers: no friendly error pages instead of the status codes.
-            if (http.Features.Get<IStatusCodePagesFeature>() is { } pages)
-            {
-                pages.Enabled = false;
-            }
-            if (!suite.Enabled)
-            {
-                return Results.NotFound();
-            }
-
-            http.Response.Headers.CacheControl = "no-store";
-            var result = await http.AuthenticateAsync(SingleSignOn.BearerScheme);
-            if (!result.Succeeded)
-            {
-                if (result.Failure is not null && SingleSignOn.IsUnavailable(result.Failure))
-                {
-                    return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "The single sign-on provider is not reachable.");
-                }
-                http.Response.Headers.WWWAuthenticate = result.None ? "Bearer" : "Bearer error=\"invalid_token\"";
-                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: result.None ? "A bearer token is required." : "The token is not valid.");
-            }
-
-            var identity = SsoIdentity.FromClaims(result.Principal, suite.ClientId);
-            if (identity is null)
-            {
-                http.Response.Headers.WWWAuthenticate = "Bearer error=\"invalid_token\"";
-                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "The token has no subject.");
-            }
-
-            var defaultLanguage = configuration["App:DefaultLanguage"] ?? "fi";
-            var language = SingleSignOn.Language(http.Request.Headers.AcceptLanguage.ToString(), defaultLanguage);
-
-            // The role comes from the access token; a new user may be created, as at a sign-in.
-            var (user, _, _) = await SingleSignOn.ResolveAsync(accounts, identity, language, signIn: false, ct);
+            var (user, language, error) = await AuthorizeAsync(http, suite, accounts, configuration, ct);
             if (user is null)
             {
-                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "No access to this app.");
+                return error;
             }
 
             var counts = await CountAsync(user.Id, dbFactory, settings, calendar, ct);
             return Results.Json(new SummaryResponse(1, App, Items(counts, language, suite.PublicUrl)));
         }).AllowAnonymous();
+
+    /// <summary>
+    /// The checks of every suite endpoint (integration contract 1): 404 when single sign-on is off, 401 with
+    /// <c>WWW-Authenticate: Bearer</c> for a missing or invalid access token, 503 when the provider cannot be reached and
+    /// 403 for a person without a role or with a deactivated user. Otherwise returns the person's user, who may have just
+    /// been created, and the language of the labels from Accept-Language. The answers are never cached.
+    /// </summary>
+    public static async Task<(User? User, string Language, IResult Error)> AuthorizeAsync(HttpContext http, SuiteSettings suite,
+        AccountService accounts, IConfiguration configuration, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(suite);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        // Plain API answers: no friendly error pages instead of the status codes.
+        if (http.Features.Get<IStatusCodePagesFeature>() is { } pages)
+        {
+            pages.Enabled = false;
+        }
+        if (!suite.Enabled)
+        {
+            return Refuse(Results.NotFound());
+        }
+
+        http.Response.Headers.CacheControl = "no-store";
+        var result = await http.AuthenticateAsync(SingleSignOn.BearerScheme);
+        if (!result.Succeeded)
+        {
+            if (result.Failure is not null && SingleSignOn.IsUnavailable(result.Failure))
+            {
+                return Refuse(Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "The single sign-on provider is not reachable."));
+            }
+            http.Response.Headers.WWWAuthenticate = result.None ? "Bearer" : "Bearer error=\"invalid_token\"";
+            return Refuse(Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: result.None ? "A bearer token is required." : "The token is not valid."));
+        }
+
+        var identity = SsoIdentity.FromClaims(result.Principal, suite.ClientId);
+        if (identity is null)
+        {
+            http.Response.Headers.WWWAuthenticate = "Bearer error=\"invalid_token\"";
+            return Refuse(Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "The token has no subject."));
+        }
+
+        var defaultLanguage = configuration["App:DefaultLanguage"] ?? "fi";
+        var language = SingleSignOn.Language(http.Request.Headers.AcceptLanguage.ToString(), defaultLanguage);
+
+        // The role comes from the access token; a new user may be created, as at a sign-in.
+        var (user, _, _) = await SingleSignOn.ResolveAsync(accounts, identity, language, signIn: false, ct);
+        if (user is null)
+        {
+            return Refuse(Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "No access to this app."));
+        }
+        return (user, language, Results.Empty);
+
+        static (User?, string, IResult) Refuse(IResult error) => (null, "fi", error);
+    }
 
     /// <summary>
     /// The person's own active bookings that have not ended, today and in the next seven days, and the resources free

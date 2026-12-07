@@ -822,6 +822,9 @@ public sealed class SingleSignOnWithPasswordsTests(AppFactory plain) : IClassFix
         var summary = await client.GetAsync(new Uri("/api/suite/summary", UriKind.Relative));
         Assert.Equal(HttpStatusCode.NotFound, summary.StatusCode);
         Assert.Empty(await summary.Content.ReadAsStringAsync());
+        var feed = await client.GetAsync(new Uri("/api/suite/feed?date=2026-12-07&tz=Europe/Helsinki", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.NotFound, feed.StatusCode);
+        Assert.Empty(await feed.Content.ReadAsStringAsync());
 
         var login = await client.GetAsync(new Uri("/login", UriKind.Relative));
         var html = await login.Content.ReadAsStringAsync();
