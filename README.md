@@ -17,7 +17,7 @@ confirmations are optional and use your own SMTP server.
 
 ![Find a space: resources with availability for the chosen time, a day bar of free and booked times, and the user's next bookings](docs/screenshots/find.png)
 
-> **Status: v0.2.1.** Single sign-on (OpenID Connect) and [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration; with single sign-on only, the sign-in page goes straight to the provider. See the [changelog](CHANGELOG.md).
+> **Status: v0.3.0.** Single sign-on (OpenID Connect) and [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers and, in its feed, the person's bookings of the day. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -65,8 +65,8 @@ confirmations are optional and use your own SMTP server.
   can change or cancel any booking or book for someone else.
 - **Privacy:** private bookings show only "Booked" to others, organizer names can be hidden, old bookings are
   deleted automatically, and each person's data can be exported as JSON.
-- **Single sign-on:** optional sign-in through an OpenID Connect provider such as Keycloak, and a summary for the
-  [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard.
+- **Single sign-on:** optional sign-in through an OpenID Connect provider such as Keycloak, and a summary and a
+  daily feed for the [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard.
 - **Finnish and English** user interface, date formats and emails; each user chooses their language.
 - **Responsive:** works on phones, tablets and desktops; keyboard and screen reader friendly.
 
@@ -102,7 +102,7 @@ The database (`office-booking.db`) and the keys that protect the sign-in cookies
 The container runs as a non-root user in a minimal image without a shell, and has a health check.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/office-booking:<version>` (for example `0.2.1`, or `0.2` for the latest 0.2 release).
+`ghcr.io/jsp-it/office-booking:<version>` (for example `0.3.0`, or `0.3` for the latest 0.3 release).
 
 To use PostgreSQL instead of SQLite:
 
@@ -280,7 +280,8 @@ address (or `Security__TrustedNetworks` to its network, when its address changes
 
 The application can sign people in through an OpenID Connect provider such as Keycloak, Microsoft Entra ID or any
 other standard provider. In [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for
-you: one sign-in for all the suite's apps, and the suite dashboard shows the application's numbers.
+you: one sign-in for all the suite's apps, and the suite dashboard shows the application's numbers and each person's
+bookings of the day.
 
 Register the application at the provider as a confidential client with:
 
@@ -307,8 +308,14 @@ local test suite, for example) works only when `OIDC_ISSUER` itself starts with 
   that you have signed out.
 - **Suite summary.** `GET /api/suite/summary` answers the suite dashboard with the person's own bookings today and
   in the next 7 days (linked to *My bookings*) and the number of resources free right now (linked to *Find a
-  space*). It accepts only the provider's access tokens whose audience includes the application's client. See the
-  suite's [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md).
+  space*). It accepts only the provider's access tokens whose audience includes the application's client.
+- **Suite feed.** `GET /api/suite/feed?date=YYYY-MM-DD&tz=Europe/Helsinki` answers the suite dashboard's "Today"
+  feed with the person's own bookings of the day (with their start, end and resource, linked to the booking) and,
+  as activity, the person's bookings that someone else, such as an administrator, cancelled during the day.
+  Employees and administrators alike get only their own bookings, as on *My bookings*. Without `date` and `tz` the
+  day is today in the organisation's time zone (*Settings*). The tokens, roles and errors are as for the summary,
+  and a bad `date` or `tz` gives 400. See the suite's
+  [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md).
 
 ## Privacy
 
@@ -367,7 +374,7 @@ only need to sign in again.
   `Recurrence.cs` expands recurring bookings; `CalendarService.cs` reads calendars and availability.
 - `Calendar/ICalendar.cs` writes RFC 5545 calendar files; `Email/EmailNotifier.cs` sends confirmations in the
   background with [MailKit](https://github.com/jstedfast/MailKit).
-- `Suite/` has single sign-on (OpenID Connect) and the JSP Business Suite summary.
+- `Suite/` has single sign-on (OpenID Connect) and the JSP Business Suite summary and feed.
 - Texts are in `Localization/fi.json` and `en.json`; a test checks that both languages have the same keys.
 
 ## Development

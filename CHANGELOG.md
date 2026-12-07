@@ -6,6 +6,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+The JSP Business Suite dashboard feed.
+
+### Added
+
+- `GET /api/suite/feed`: the day's items and today's activity for the JSP Business Suite dashboard feed.
+- The feed shows the person's own bookings of the day, with their times and resources, and the person's bookings
+  that an administrator cancelled during the day. Employees and administrators alike get only their own bookings.
+
 ## [0.2.1] - 2026-12-06
 
 Signing in from JSP Business Suite without a click.
@@ -82,7 +92,8 @@ First release.
   release packages for Linux, Windows and macOS.
 - Sample data with ten resources, five users and bookings around the current week.
 
-[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/JSP-IT/office-booking/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/JSP-IT/office-booking/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/JSP-IT/office-booking/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/JSP-IT/office-booking/releases/tag/v0.1.0
