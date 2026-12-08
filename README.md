@@ -17,7 +17,7 @@ confirmations are optional and use your own SMTP server.
 
 ![Find a space: resources with availability for the chosen time, a day bar of free and booked times, and the user's next bookings](docs/screenshots/find.png)
 
-> **Status: v0.4.0.** Single sign-on (OpenID Connect) and [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, and can add and remove demo data. See the [changelog](CHANGELOG.md).
+> **Status: v0.4.1.** Single sign-on (OpenID Connect) and [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, and can add and remove demo data. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -103,7 +103,7 @@ The database (`office-booking.db`) and the keys that protect the sign-in cookies
 The container runs as a non-root user in a minimal image without a shell, and has a health check.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/office-booking:<version>` (for example `0.4.0`, or `0.4` for the latest 0.4 release).
+`ghcr.io/jsp-it/office-booking:<version>` (for example `0.4.1`, or `0.4` for the latest 0.4 release).
 
 To use PostgreSQL instead of SQLite:
 
