@@ -26,3 +26,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # The images must match the target framework (.NET 10) and global.json: a new .NET major is a deliberate
+      # upgrade together with the SDK and the packages.
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]
