@@ -3,8 +3,9 @@
 # Build: restore exactly the locked package versions, then publish. The sources are copied before the restore
 # because the SDK adds an implicit package for Razor components only when it sees them. The build runs on the
 # builder's own platform also for an arm64 image: the framework-dependent output is the same for every
-# architecture (native libraries such as SQLite are included for each), so no emulation is needed.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# architecture (native libraries such as SQLite are included for each), so no emulation is needed. The SDK is the
+# exact version in global.json, because the implicit package's locked version follows it.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
 WORKDIR /src
 COPY .editorconfig global.json Directory.Build.props Directory.Packages.props VERSION ./
 COPY src/ src/
