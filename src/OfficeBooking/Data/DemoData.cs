@@ -66,9 +66,9 @@ public static class DemoData
     /// real bookings or unavailable periods stays (as the app never deletes a booked resource), and so does a demo user
     /// who organizes real bookings; both become ordinary records. Other references to demo rows are cleared, as when the
     /// app deletes the thing: who cancelled a booking, the series of a booking, and equipment of a real resource.
-    /// Returns the resources whose bookings changed.
+    /// Returns the resources whose bookings changed. Runs in the caller's transaction; the suite import uses it too.
     /// </summary>
-    private static async Task<List<int>> RemoveAsync(BookingDbContext db, CancellationToken ct)
+    internal static async Task<List<int>> RemoveAsync(BookingDbContext db, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         await db.Resources

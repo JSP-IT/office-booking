@@ -13,8 +13,8 @@ We aim to acknowledge reports within 5 business days and will agree on a fix and
 
 | Version | Supported |
 | --- | --- |
-| 0.4.x | Yes |
-| < 0.4 | No |
+| 0.5.x | Yes |
+| < 0.5 | No |
 
 ## Scope
 
@@ -36,6 +36,11 @@ exports, emails, error messages or logs), and denial of service through a single
   tokens are checked for their signature, issuer, audience, expiry and nonce before anyone is linked or created;
   the suite summary endpoint accepts only signed access tokens whose audience includes the application's client.
   With single sign-on only (`AUTH_LOCAL_LOGIN=false`) there is no password sign-in and no setup page.
+- **Suite export and import:** only the `admin` role (from a signed access token) can export all the data or import
+  it. The export holds the organisation's bookings and the users' email addresses, names, active state, language and
+  email setting, never passwords, security stamps, calendar feed tokens or single sign-on subjects. An import goes
+  only into an application without data of its own; the whole document is validated before anything is written, in
+  one transaction, and users it creates have no password and the `employee` role.
 - **Sessions:** an encrypted, `HttpOnly`, `SameSite=Strict` cookie (`Secure` when `Security__SecureCookies=true`).
   With single sign-on the cookie is `SameSite=Lax`, because the session starts on the provider's cross-site
   redirect back to the application; Lax still keeps it out of cross-site form posts.

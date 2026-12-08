@@ -6,6 +6,22 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
+Moving to another JSP-IT Business Suite installation.
+
+### Added
+
+- `GET /api/suite/export`: the whole export document of the application (`office-booking-suite-export`, version 1)
+  for the suite: settings, opening hours, equipment, resources, recurring series, bookings and unavailable periods
+  with their original ids, and the users they refer to. No demo data, passwords, security stamps, calendar feed
+  tokens or single sign-on subjects.
+- `GET` and `POST /api/suite/import`: whether the application is empty, and the import of an export document into
+  an empty application in one transaction. The whole document is checked first; demo data is removed, settings and
+  opening hours are replaced, records keep their ids, and people are matched by email address or created without a
+  password, to be linked at their first single sign-on. The import sends no email. The last import's id is stored
+  (a migration for SQLite and PostgreSQL).
+
 ## [0.4.1] - 2026-12-08
 
 ### Changed
@@ -107,7 +123,8 @@ First release.
   release packages for Linux, Windows and macOS.
 - Sample data with ten resources, five users and bookings around the current week.
 
-[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/JSP-IT/office-booking/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/JSP-IT/office-booking/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/JSP-IT/office-booking/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/JSP-IT/office-booking/compare/v0.2.1...v0.3.0

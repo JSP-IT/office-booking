@@ -135,6 +135,7 @@ public static partial class SingleSignOn
         app.MapSuiteFeed();
         app.MapSuiteAgenda();
         app.MapSuiteDemo();
+        app.MapSuiteExport();
     }
 
     /// <summary>

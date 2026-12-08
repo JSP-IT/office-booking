@@ -286,6 +286,10 @@ namespace OfficeBooking.Migrations.Postgres
                     b.Property<int>("Id")
                         .HasColumnType("integer");
 
+                    b.Property<string>("LastImportId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<int>("MaxDaysAhead")
                         .HasColumnType("integer");
 

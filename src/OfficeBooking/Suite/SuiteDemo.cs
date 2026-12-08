@@ -20,6 +20,8 @@ public static class SuiteDemo
 {
     public const string Path = "/api/suite/demo";
 
+    private const string Refusal = "Only administrators can add or remove the demo data.";
+
     public static void MapSuiteDemo(this IEndpointRouteBuilder app)
     {
         app.MapGet(Path, async (HttpContext http, SuiteSettings suite, AccountService accounts, IDbContextFactory<BookingDbContext> dbFactory,
@@ -38,7 +40,7 @@ public static class SuiteDemo
         app.MapPost(Path, async (HttpContext http, SuiteSettings suite, AccountService accounts, IDbContextFactory<BookingDbContext> dbFactory,
             SettingsService settings, BookingEvents events, TimeProvider time, IConfiguration configuration, string? tz, CancellationToken ct) =>
         {
-            var (user, language, error) = await AuthorizeAdminAsync(http, suite, accounts, configuration, ct);
+            var (user, language, error) = await AuthorizeAdminAsync(http, suite, accounts, configuration, Refusal, ct);
             if (user is null)
             {
                 return error;
@@ -57,7 +59,7 @@ public static class SuiteDemo
         app.MapDelete(Path, async (HttpContext http, SuiteSettings suite, AccountService accounts, IDbContextFactory<BookingDbContext> dbFactory,
             BookingEvents events, IConfiguration configuration, CancellationToken ct) =>
         {
-            var (user, _, error) = await AuthorizeAdminAsync(http, suite, accounts, configuration, ct);
+            var (user, _, error) = await AuthorizeAdminAsync(http, suite, accounts, configuration, Refusal, ct);
             if (user is null)
             {
                 return error;
@@ -70,12 +72,12 @@ public static class SuiteDemo
     }
 
     /// <summary>The checks of the suite endpoints, and the app's administrator role (from the access token).</summary>
-    private static async Task<(User? User, string Language, IResult Error)> AuthorizeAdminAsync(HttpContext http, SuiteSettings suite,
-        AccountService accounts, IConfiguration configuration, CancellationToken ct)
+    internal static async Task<(User? User, string Language, IResult Error)> AuthorizeAdminAsync(HttpContext http, SuiteSettings suite,
+        AccountService accounts, IConfiguration configuration, string refusal, CancellationToken ct)
     {
         var (user, language, error) = await SuiteSummary.AuthorizeAsync(http, suite, accounts, configuration, ct);
         return user is { IsAdmin: false }
-            ? (null, language, Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Only administrators can add or remove the demo data."))
+            ? (null, language, Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: refusal))
             : (user, language, error);
     }
 

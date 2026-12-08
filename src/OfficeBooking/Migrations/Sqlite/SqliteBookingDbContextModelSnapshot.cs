@@ -273,6 +273,10 @@ namespace OfficeBooking.Migrations.Sqlite
                     b.Property<int>("Id")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("LastImportId")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("MaxDaysAhead")
                         .HasColumnType("INTEGER");
 
