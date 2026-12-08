@@ -17,7 +17,7 @@ confirmations are optional and use your own SMTP server.
 
 ![Find a space: resources with availability for the chosen time, a day bar of free and booked times, and the user's next bookings](docs/screenshots/find.png)
 
-> **Status: v0.3.0.** Single sign-on (OpenID Connect) and [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers and, in its feed, the person's bookings of the day. See the [changelog](CHANGELOG.md).
+> **Status: v0.4.0.** Single sign-on (OpenID Connect) and [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, and can add and remove demo data. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -65,8 +65,9 @@ confirmations are optional and use your own SMTP server.
   can change or cancel any booking or book for someone else.
 - **Privacy:** private bookings show only "Booked" to others, organizer names can be hidden, old bookings are
   deleted automatically, and each person's data can be exported as JSON.
-- **Single sign-on:** optional sign-in through an OpenID Connect provider such as Keycloak, and a summary and a
-  daily feed for the [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard.
+- **Single sign-on:** optional sign-in through an OpenID Connect provider such as Keycloak, and a summary, a daily
+  feed, an agenda and removable demo data for the [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite)
+  dashboard.
 - **Finnish and English** user interface, date formats and emails; each user chooses their language.
 - **Responsive:** works on phones, tablets and desktops; keyboard and screen reader friendly.
 
@@ -102,7 +103,7 @@ The database (`office-booking.db`) and the keys that protect the sign-in cookies
 The container runs as a non-root user in a minimal image without a shell, and has a health check.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/office-booking:<version>` (for example `0.3.0`, or `0.3` for the latest 0.3 release).
+`ghcr.io/jsp-it/office-booking:<version>` (for example `0.4.0`, or `0.4` for the latest 0.4 release).
 
 To use PostgreSQL instead of SQLite:
 
@@ -314,8 +315,27 @@ local test suite, for example) works only when `OIDC_ISSUER` itself starts with 
   as activity, the person's bookings that someone else, such as an administrator, cancelled during the day.
   Employees and administrators alike get only their own bookings, as on *My bookings*. Without `date` and `tz` the
   day is today in the organisation's time zone (*Settings*). The tokens, roles and errors are as for the summary,
-  and a bad `date` or `tz` gives 400. See the suite's
-  [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md).
+  and a bad `date` or `tz` gives 400.
+- **Suite agenda.** `GET /api/suite/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD&tz=Europe/Helsinki` answers with the same
+  agenda items as the feed, with the same ids, for every day from `from` to `to`: the person's own active bookings
+  (recurring bookings are stored one occurrence at a time), at most 500, sorted by their start. `from` and `to` are
+  required and the range can have at most 92 days; `tz` defaults to the organisation's time zone. Anything else
+  gives 400. The tokens, roles and errors are as for the feed.
+- **Suite demo data.** `GET /api/suite/demo` tells whether demo data is there (any role); `POST
+  /api/suite/demo?tz=Europe/Helsinki` adds one fresh set and `DELETE /api/suite/demo` removes it (the `admin` role
+  only, others get 403). Each answers `{"contract": 1, "app": "office-booking", "demo": {"present": true, "items":
+  64}}`. The demo data is the office of "Esimerkki Oy" ("Example Ltd" in English, as chosen by `Accept-Language`):
+  meeting rooms, desks and shared resources, six fictitious colleagues (such as Maija Virtanen,
+  `maija.virtanen@demo.invalid`) and their bookings around today, and bookings of the administrator who added it:
+  today, in the coming weeks, in the past, a weekly meeting and one cancelled earlier today. Every row it adds is
+  marked as demo data in the database, and existing records are not changed; equipment that already exists under
+  the same name is used as it is. The demo users cannot sign in: they have no password, are inactive and are never
+  linked by single sign-on. The demo data never sends email: no confirmations of demo bookings, and nothing to the
+  demo users' `.invalid` addresses. Removing it deletes only the marked rows. A demo resource or user that a real
+  booking needs (for example a real booking of a demo room) stays as an ordinary record; other references to demo
+  data, such as who cancelled a booking or equipment added to a real resource, are cleared.
+
+See the suite's [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md).
 
 ## Privacy
 
@@ -374,7 +394,8 @@ only need to sign in again.
   `Recurrence.cs` expands recurring bookings; `CalendarService.cs` reads calendars and availability.
 - `Calendar/ICalendar.cs` writes RFC 5545 calendar files; `Email/EmailNotifier.cs` sends confirmations in the
   background with [MailKit](https://github.com/jstedfast/MailKit).
-- `Suite/` has single sign-on (OpenID Connect) and the JSP Business Suite summary and feed.
+- `Suite/` has single sign-on (OpenID Connect) and the JSP Business Suite summary, feed, agenda and demo data
+  (`Data/DemoData.cs` adds and removes the demo data).
 - Texts are in `Localization/fi.json` and `en.json`; a test checks that both languages have the same keys.
 
 ## Development

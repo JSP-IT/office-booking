@@ -55,6 +55,9 @@ public sealed class Booking
 
     public User? CancelledBy { get; set; }
 
+    /// <summary>Added by the JSP Business Suite demo data, which removes it again.</summary>
+    public bool IsDemo { get; set; }
+
     public bool IsActive => Status == BookingStatus.Active;
 
     public TimeSpan Duration => EndUtc - StartUtc;
@@ -86,6 +89,9 @@ public sealed class BookingSeries
     public DateOnly UntilDate { get; set; }
 
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Added by the JSP Business Suite demo data, which removes it again.</summary>
+    public bool IsDemo { get; set; }
 
     public List<Booking> Bookings { get; set; } = [];
 }

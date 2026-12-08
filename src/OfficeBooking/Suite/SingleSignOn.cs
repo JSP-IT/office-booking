@@ -21,7 +21,7 @@ public static partial class SingleSignOn
     /// <summary>The OpenID Connect sign-in scheme.</summary>
     public const string Scheme = "oidc";
 
-    /// <summary>The bearer scheme for the provider's access tokens, used only by the suite endpoints (summary and feed).</summary>
+    /// <summary>The bearer scheme for the provider's access tokens, used only by the suite endpoints (summary, feed, agenda and demo data).</summary>
     public const string BearerScheme = "suite-bearer";
 
     public const string LoginPath = "/auth/oidc/login";
@@ -133,6 +133,8 @@ public static partial class SingleSignOn
 
         app.MapSuiteSummary();
         app.MapSuiteFeed();
+        app.MapSuiteAgenda();
+        app.MapSuiteDemo();
     }
 
     /// <summary>

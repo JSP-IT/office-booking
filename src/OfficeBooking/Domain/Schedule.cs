@@ -29,6 +29,9 @@ public sealed class UnavailablePeriod
     public DateTime EndUtc { get; set; }
 
     public required string Reason { get; set; }
+
+    /// <summary>Added by the JSP Business Suite demo data, which removes it again.</summary>
+    public bool IsDemo { get; set; }
 }
 
 /// <summary>Organisation-wide settings, stored as a single row.</summary>
