@@ -6,9 +6,18 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-08
+
+The first published release with the suite export and import of 0.5.0, whose release build failed.
+
+### Fixed
+
+- The build pins the .NET SDK to the exact version in `global.json` (also the SDK image in the `Dockerfile`): a
+  newer SDK on the build machine changed an implicit package and broke the locked package restore.
+
 ## [0.5.0] - 2026-12-08
 
-Moving to another JSP-IT Business Suite installation.
+Moving to another JSP-IT Business Suite installation. Not published: the release build failed (see 0.5.1).
 
 ### Added
 
@@ -123,7 +132,8 @@ First release.
   release packages for Linux, Windows and macOS.
 - Sample data with ten resources, five users and bookings around the current week.
 
-[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/JSP-IT/office-booking/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/JSP-IT/office-booking/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/JSP-IT/office-booking/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/JSP-IT/office-booking/compare/v0.3.0...v0.4.0
