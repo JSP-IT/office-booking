@@ -46,7 +46,7 @@ public sealed class User
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 
     /// <summary>
-    /// A fictitious person of the JSP Business Suite demo data, which removes it again. Demo users cannot sign in: they
+    /// A fictitious person of the JSP-IT Business Suite demo data, which removes it again. Demo users cannot sign in: they
     /// have no password, are inactive and are never linked to a single sign-on account.
     /// </summary>
     public bool IsDemo { get; set; }

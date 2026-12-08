@@ -32,7 +32,7 @@ public sealed class Resource
 
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 
-    /// <summary>Added by the JSP Business Suite demo data, which removes it again.</summary>
+    /// <summary>Added by the JSP-IT Business Suite demo data, which removes it again.</summary>
     public bool IsDemo { get; set; }
 }
 
@@ -43,7 +43,7 @@ public sealed class EquipmentItem
 
     public required string Name { get; set; }
 
-    /// <summary>Added by the JSP Business Suite demo data, which removes it again.</summary>
+    /// <summary>Added by the JSP-IT Business Suite demo data, which removes it again.</summary>
     public bool IsDemo { get; set; }
 
     public List<Resource> Resources { get; set; } = [];

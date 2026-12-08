@@ -9,7 +9,7 @@ using OfficeBooking.Scheduling;
 
 namespace OfficeBooking.Suite;
 
-/// <summary>One item of the JSP Business Suite dashboard's "Today" feed.</summary>
+/// <summary>One item of the JSP-IT Business Suite dashboard's "Today" feed.</summary>
 public sealed record FeedItem(
     string Id,
     string Kind,

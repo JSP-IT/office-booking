@@ -544,7 +544,7 @@ public sealed partial class SingleSignOnTests(SsoOnlyFixture fixture) : IClassFi
         Assert.Equal("/auth/oidc/login?next=%2Fcalendar", Location(await client.GetAsync(new Uri("/login?ReturnUrl=%2Fcalendar", UriKind.Relative))));
         var loginPage = await client.GetStringAsync(new Uri("/login?ReturnUrl=%2Fcalendar", UriKind.Relative));
         Assert.DoesNotContain("type=\"password\"", loginPage, StringComparison.Ordinal);
-        Assert.Contains("Sign in with JSP Business Suite", loginPage, StringComparison.Ordinal);
+        Assert.Contains("Sign in with JSP-IT Business Suite", loginPage, StringComparison.Ordinal);
         Assert.Contains("href=\"auth/oidc/login?next=%2Fcalendar\"", loginPage, StringComparison.Ordinal);
 
         using var form = new FormUrlEncodedContent(new Dictionary<string, string>
@@ -591,7 +591,7 @@ public sealed partial class SingleSignOnTests(SsoOnlyFixture fixture) : IClassFi
         // Within the minute the page is shown with its button, so a lost session cookie cannot cause a loop.
         var again = await client.GetAsync(new Uri("/login", UriKind.Relative));
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
-        Assert.Contains("Sign in with JSP Business Suite", await TextAsync(again), StringComparison.Ordinal);
+        Assert.Contains("Sign in with JSP-IT Business Suite", await TextAsync(again), StringComparison.Ordinal);
 
         // A protected page leads through the sign-in page to single sign-on and, after it, back to the page.
         var browser = Client(app);
@@ -650,7 +650,7 @@ public sealed partial class SingleSignOnTests(SsoOnlyFixture fixture) : IClassFi
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         var text = await TextAsync(login);
         Assert.Contains("You have signed out.", text, StringComparison.Ordinal);
-        Assert.Contains("Sign in with JSP Business Suite", text, StringComparison.Ordinal);
+        Assert.Contains("Sign in with JSP-IT Business Suite", text, StringComparison.Ordinal);
 
         // The notice is shown once; the next visit goes to single sign-on again.
         Assert.Equal("/auth/oidc/login?next=%2F", Location(await client.GetAsync(new Uri("/login", UriKind.Relative))));

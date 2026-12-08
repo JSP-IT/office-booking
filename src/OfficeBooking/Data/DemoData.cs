@@ -7,7 +7,7 @@ using OfficeBooking.Scheduling;
 namespace OfficeBooking.Data;
 
 /// <summary>
-/// The example data that the JSP Business Suite adds and removes with one button: the meeting rooms, desks and shared
+/// The example data that the JSP-IT Business Suite adds and removes with one button: the meeting rooms, desks and shared
 /// resources of a small Finnish company, fictitious colleagues and their bookings around today, and bookings of the
 /// person who pressed the button. Every row it adds is marked <c>IsDemo</c>, and <see cref="RemoveAsync"/> removes
 /// exactly those rows. Existing records are never changed when the data is added.

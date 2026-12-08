@@ -335,7 +335,7 @@
   "sso.no_access": "Sinulla ei ole pääsyä tähän sovellukseen. Kysy ylläpitäjältä.",
   "sso.no_email": "Tililläsi ei ole sähköpostiosoitetta. Pyydä ylläpitäjää lisäämään se.",
   "sso.or_password": "Tai kirjaudu sähköpostiosoitteella ja salasanalla:",
-  "sso.suite_link": "← JSP Business Suite",
+  "sso.suite_link": "← JSP-IT Business Suite",
   "sso.unavailable": "Kirjautumispalveluun ei juuri nyt saada yhteyttä. Yritä hetken päästä uudelleen.",
   "suite.bookings_today": "Omat varaukset tänään",
   "suite.feed_cancelled": "Varaus peruttu: {0}",
