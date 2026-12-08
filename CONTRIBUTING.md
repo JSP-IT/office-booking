@@ -13,8 +13,12 @@ Thank you for helping to improve Office Booking. Bug reports, translations, docu
 
 ## Development setup
 
-Requirements: the [.NET 10 SDK](https://dotnet.microsoft.com/download). Docker is optional (for PostgreSQL tests
-and the image).
+Requirements: the [.NET 10 SDK](https://dotnet.microsoft.com/download), exactly the version in `global.json`.
+Docker is optional (for PostgreSQL tests and the image).
+
+The SDK is pinned because the packages are restored in locked mode, and the SDK adds an implicit package whose
+version follows the SDK. To move to a newer SDK, change the version in `global.json` and in the `Dockerfile`'s
+`sdk` image together, then update the lock files with `dotnet restore OfficeBooking.slnx --force-evaluate`.
 
 ```bash
 dotnet run --project src/OfficeBooking     # http://localhost:5280, Development settings with sample data

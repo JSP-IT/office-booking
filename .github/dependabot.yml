@@ -31,3 +31,5 @@ updates:
       # upgrade together with the SDK and the packages.
       - dependency-name: "dotnet/*"
         update-types: ["version-update:semver-major"]
+      # The SDK image moves by hand together with global.json and the lock files (see CONTRIBUTING.md).
+      - dependency-name: "dotnet/sdk"

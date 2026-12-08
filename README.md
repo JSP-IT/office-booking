@@ -142,7 +142,7 @@ needed for the Finnish formats; it is installed on most distributions.
 
 ### From source
 
-Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download), the version in `global.json`.
 
 ```bash
 dotnet run --project src/OfficeBooking        # http://localhost:5280, with sample data in Development
