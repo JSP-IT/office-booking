@@ -45,7 +45,7 @@ public sealed class SmtpTransport(IOptions<EmailOptions> options) : IEmailTransp
 /// <summary>
 /// Sends booking confirmations and cancellations by email, with an iCalendar attachment, to organizers who have
 /// not turned them off. Messages are queued and sent in the background, so a slow or unavailable mail server never
-/// delays a booking. Does nothing when email is not configured. The demo data of JSP Business Suite never sends
+/// delays a booking. Does nothing when email is not configured. The demo data of JSP-IT Business Suite never sends
 /// email: its bookings are left out, and so are its fictitious users, whose addresses end in .invalid.
 /// </summary>
 public sealed class EmailNotifier(

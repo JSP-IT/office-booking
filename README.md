@@ -17,7 +17,7 @@ confirmations are optional and use your own SMTP server.
 
 ![Find a space: resources with availability for the chosen time, a day bar of free and booked times, and the user's next bookings](docs/screenshots/find.png)
 
-> **Status: v0.4.0.** Single sign-on (OpenID Connect) and [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, and can add and remove demo data. See the [changelog](CHANGELOG.md).
+> **Status: v0.4.0.** Single sign-on (OpenID Connect) and [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, and can add and remove demo data. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -31,7 +31,7 @@ confirmations are optional and use your own SMTP server.
 - [Time zones and daylight saving time](#time-zones-and-daylight-saving-time)
 - [Calendar integration](#calendar-integration)
 - [Configuration](#configuration)
-- [Single sign-on and JSP Business Suite](#single-sign-on-and-jsp-business-suite)
+- [Single sign-on and JSP-IT Business Suite](#single-sign-on-and-jsp-it-business-suite)
 - [Privacy](#privacy)
 - [Security](#security)
 - [Backup and restore](#backup-and-restore)
@@ -66,7 +66,7 @@ confirmations are optional and use your own SMTP server.
 - **Privacy:** private bookings show only "Booked" to others, organizer names can be hidden, old bookings are
   deleted automatically, and each person's data can be exported as JSON.
 - **Single sign-on:** optional sign-in through an OpenID Connect provider such as Keycloak, and a summary, a daily
-  feed, an agenda and removable demo data for the [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite)
+  feed, an agenda and removable demo data for the [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite)
   dashboard.
 - **Finnish and English** user interface, date formats and emails; each user chooses their language.
 - **Responsive:** works on phones, tablets and desktops; keyboard and screen reader friendly.
@@ -202,7 +202,7 @@ and whether everyone sees who booked a resource.
 The rules are checked on the server for every action, not only hidden in the user interface. An administrator
 cannot remove their own administrator rights, and the last active administrator cannot be removed. Changing a
 user's role or deactivating them signs them out immediately. With single sign-on, the provider decides the roles;
-see [below](#single-sign-on-and-jsp-business-suite).
+see [below](#single-sign-on-and-jsp-it-business-suite).
 
 ## How double bookings are prevented
 
@@ -267,20 +267,20 @@ Settings come from `appsettings.json` or environment variables (`__` separates t
 | `Email__From`, `Email__FromName` | , `Office Booking` | Sender of the confirmations. |
 | `Email__AppUrl` | | Public address of the application, used for links in emails, and for single sign-on unless `PUBLIC_URL` is set. |
 | `PUBLIC_URL` | (`Email__AppUrl`) | The address people use, for example `https://booking.example.com`. Needed with `OIDC_ISSUER`: the sign-in redirect address and the summary links are built from it. |
-| `OIDC_ISSUER` | | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `PUBLIC_URL` (or `Email__AppUrl`). See [Single sign-on](#single-sign-on-and-jsp-business-suite). |
+| `OIDC_ISSUER` | | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `PUBLIC_URL` (or `Email__AppUrl`). See [Single sign-on](#single-sign-on-and-jsp-it-business-suite). |
 | `OIDC_CLIENT_ID` | `office-booking` | The application's client id at the provider. |
 | `OIDC_CLIENT_SECRET` | | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
-| `OIDC_PROVIDER_NAME` | | Name on the sign-in button, for example `JSP Business Suite`. |
+| `OIDC_PROVIDER_NAME` | | Name on the sign-in button, for example `JSP-IT Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in, the setup page, password changes and adding users when single sign-on is on. |
-| `SUITE_URL` | | Address of the JSP Business Suite dashboard, linked from the header. |
+| `SUITE_URL` | | Address of the JSP-IT Business Suite dashboard, linked from the header. |
 
 Behind a reverse proxy with HTTPS, set `Security__SecureCookies=true` and `Security__TrustedProxies` to the proxy's
 address (or `Security__TrustedNetworks` to its network, when its address changes).
 
-## Single sign-on and JSP Business Suite
+## Single sign-on and JSP-IT Business Suite
 
 The application can sign people in through an OpenID Connect provider such as Keycloak, Microsoft Entra ID or any
-other standard provider. In [JSP Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for
+other standard provider. In [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for
 you: one sign-in for all the suite's apps, and the suite dashboard shows the application's numbers and each person's
 bookings of the day.
 
@@ -394,7 +394,7 @@ only need to sign in again.
   `Recurrence.cs` expands recurring bookings; `CalendarService.cs` reads calendars and availability.
 - `Calendar/ICalendar.cs` writes RFC 5545 calendar files; `Email/EmailNotifier.cs` sends confirmations in the
   background with [MailKit](https://github.com/jstedfast/MailKit).
-- `Suite/` has single sign-on (OpenID Connect) and the JSP Business Suite summary, feed, agenda and demo data
+- `Suite/` has single sign-on (OpenID Connect) and the JSP-IT Business Suite summary, feed, agenda and demo data
   (`Data/DemoData.cs` adds and removes the demo data).
 - Texts are in `Localization/fi.json` and `en.json`; a test checks that both languages have the same keys.
 

@@ -51,7 +51,7 @@ public sealed class FakeOidcProvider : HttpMessageHandler
     {
         ["OIDC_ISSUER"] = Issuer,
         ["OIDC_CLIENT_SECRET"] = ClientSecret,
-        ["OIDC_PROVIDER_NAME"] = "JSP Business Suite",
+        ["OIDC_PROVIDER_NAME"] = "JSP-IT Business Suite",
         ["AUTH_LOCAL_LOGIN"] = localLogin ? "true" : "false",
         ["PUBLIC_URL"] = PublicUrl,
         ["SUITE_URL"] = "http://suite.example.test",

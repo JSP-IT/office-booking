@@ -30,7 +30,7 @@ public sealed class UnavailablePeriod
 
     public required string Reason { get; set; }
 
-    /// <summary>Added by the JSP Business Suite demo data, which removes it again.</summary>
+    /// <summary>Added by the JSP-IT Business Suite demo data, which removes it again.</summary>
     public bool IsDemo { get; set; }
 }
 

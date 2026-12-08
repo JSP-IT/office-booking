@@ -10,7 +10,7 @@ namespace OfficeBooking.Suite;
 public sealed record AgendaResponse(int Contract, string App, string From, string To, IReadOnlyList<FeedItem> Items);
 
 /// <summary>
-/// The person's agenda over a range of days, for the calendars of JSP Business Suite: the same agenda items as in the
+/// The person's agenda over a range of days, for the calendars of JSP-IT Business Suite: the same agenda items as in the
 /// feed, with the same ids, for every day from <c>from</c> to <c>to</c>.
 /// </summary>
 public static class SuiteAgenda
