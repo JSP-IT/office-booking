@@ -109,6 +109,7 @@ public class BookingDbContext(DbContextOptions options) : DbContext(options)
             settings.Property(s => s.Id).ValueGeneratedNever();
             settings.Property(s => s.OrganizationName).HasMaxLength(150);
             settings.Property(s => s.TimeZoneId).HasMaxLength(64);
+            settings.Property(s => s.LastImportId).HasMaxLength(100);
             settings.HasData(new Settings { Id = 1 });
         });
     }

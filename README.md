@@ -19,7 +19,7 @@ confirmations are optional and use your own SMTP server.
 
 ![Find a space: resources with availability for the chosen time, a day bar of free and booked times, and the user's next bookings](docs/screenshots/find.png)
 
-> **Status: v0.4.1.** Single sign-on (OpenID Connect) and [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, and can add and remove demo data. See the [changelog](CHANGELOG.md).
+> **Status: v0.5.0.** Single sign-on (OpenID Connect) and [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, and can add and remove demo data. New in 0.5.0: the suite exports all the booking data and imports it into another installation. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -68,8 +68,8 @@ confirmations are optional and use your own SMTP server.
 - **Privacy:** private bookings show only "Booked" to others, organizer names can be hidden, old bookings are
   deleted automatically, and each person's data can be exported as JSON.
 - **Single sign-on:** optional sign-in through an OpenID Connect provider such as Keycloak, and a summary, a daily
-  feed, an agenda and removable demo data for the [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite)
-  dashboard.
+  feed, an agenda, removable demo data and an export and import of all the data for the
+  [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard.
 - **Finnish and English** user interface, date formats and emails; each user chooses their language.
 - **Responsive:** works on phones, tablets and desktops; keyboard and screen reader friendly.
 
@@ -105,7 +105,7 @@ The database (`office-booking.db`) and the keys that protect the sign-in cookies
 The container runs as a non-root user in a minimal image without a shell, and has a health check.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/office-booking:<version>` (for example `0.4.1`, or `0.4` for the latest 0.4 release).
+`ghcr.io/jsp-it/office-booking:<version>` (for example `0.5.0`, or `0.5` for the latest 0.5 release).
 
 To use PostgreSQL instead of SQLite:
 
@@ -339,6 +339,37 @@ local test suite, for example) works only when `OIDC_ISSUER` itself starts with 
 
 See the suite's [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md).
 
+### Moving to another suite installation
+
+The suite can move all of an organisation's data from one installation to another, for example from a hosted suite
+to your own server, with one export and one import from its dashboard (see the
+[suite's README](https://github.com/JSP-IT/jsp-business-suite#readme)). The suite gathers every app's export into one
+package and feeds it to the apps of the new, empty installation.
+
+- **Export.** `GET /api/suite/export` (the `admin` role only, others get 403) answers with the whole export document:
+  format `office-booking-suite-export`, version 1. Its `data` holds `settings` (organisation name, time zone,
+  organizer names, booking horizon, retention), `openingHours` (one entry per weekday), `equipment`, `resources`
+  (with the ids of their equipment), `series` (recurrence rules), `bookings` (with their calendar `uid` and
+  `sequence`, status, cancellation and series) and `unavailablePeriods`, all with their original ids. `users` lists
+  the users (email, name, active, and `prefs` with the language and email confirmations) that bookings refer to by
+  `ref` as organizer or canceller. `counts` gives the number of records of each kind. Demo data, passwords, security
+  stamps, calendar feed tokens and single sign-on subjects are never exported, and the demo data is left out as its
+  removal would leave it: a demo room with a real booking stays, a reference to a demo user, series or equipment is
+  cleared. Times are UTC (`2027-03-22T06:00:00Z`), enum values camelCase strings (`meetingRoom`). The same data always
+  gives the same document, apart from `exportedAt`.
+- **Import.** `GET /api/suite/import` tells whether the application is empty (no resources, equipment, bookings,
+  series or unavailable periods of its own; settings, users and demo data do not count), what blocks an import,
+  whether there is demo data and which formats it reads. `POST /api/suite/import` with `{"contract": 1, "exportId":
+  "...", "document": {...}}` (up to 64 MiB) checks the whole document first, as the application's own forms and the
+  database would (lengths, ranges, time zone, references, unique names and calendar ids, no overlapping bookings),
+  and then imports it in one transaction: it removes the demo data, replaces the settings and opening hours, and adds
+  the records with their ids (PostgreSQL's id sequences are moved past them). A person is matched to the user with
+  the same email address (in any case), or created without a password, with the `employee` role, as active as before
+  and with their language and email setting, to be linked at their first single sign-on. An application with data of
+  its own answers 409 `not_empty`, a document of another format or a newer version 400 `unsupported_format`, and a
+  document that is not valid 400 `invalid_document` with a detail; nothing is changed then. The import sends no
+  email. The application stores no addresses of other apps, so `urlRewrites` change nothing here.
+
 ## Privacy
 
 The application stores only what booking needs: users' names, email addresses, roles, language and password hashes,
@@ -350,6 +381,8 @@ and the bookings (resource, time, title, optional notes and number of attendees,
   deleted automatically once a day, together with ended unavailable periods.
 - **Access and portability:** each user can download their data and bookings as JSON in *My account*;
   administrators can do the same for any user (for example for a data subject request).
+  In JSP-IT Business Suite, the suite can export all the data to move it to another installation (see
+  [Moving to another suite installation](#moving-to-another-suite-installation)).
 - **Deletion:** deleting a user deletes their bookings. Deactivating keeps them.
 - **Logs** contain booking ids and counts, never titles, notes, names or email addresses.
 - **No external services:** no analytics, fonts or scripts from other servers. Email is sent only through the SMTP
@@ -396,8 +429,8 @@ only need to sign in again.
   `Recurrence.cs` expands recurring bookings; `CalendarService.cs` reads calendars and availability.
 - `Calendar/ICalendar.cs` writes RFC 5545 calendar files; `Email/EmailNotifier.cs` sends confirmations in the
   background with [MailKit](https://github.com/jstedfast/MailKit).
-- `Suite/` has single sign-on (OpenID Connect) and the JSP-IT Business Suite summary, feed, agenda and demo data
-  (`Data/DemoData.cs` adds and removes the demo data).
+- `Suite/` has single sign-on (OpenID Connect) and the JSP-IT Business Suite summary, feed, agenda, demo data
+  (`Data/DemoData.cs` adds and removes the demo data) and export and import (`Data/SuiteExportData.cs`).
 - Texts are in `Localization/fi.json` and `en.json`; a test checks that both languages have the same keys.
 
 ## Development

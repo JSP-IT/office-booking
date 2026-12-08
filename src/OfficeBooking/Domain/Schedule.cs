@@ -52,4 +52,7 @@ public sealed class Settings
 
     /// <summary>How many days cancelled and past bookings are kept before they are deleted.</summary>
     public int RetentionDays { get; set; } = 365;
+
+    /// <summary>The export id of the last import from another JSP-IT Business Suite installation, or null.</summary>
+    public string? LastImportId { get; set; }
 }
