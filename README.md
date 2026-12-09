@@ -19,7 +19,7 @@ confirmations are optional and use your own SMTP server.
 
 ![Find a space: resources with availability for the chosen time, a day bar of free and booked times, and the user's next bookings](docs/screenshots/find.png)
 
-> **Status: v0.5.1.** Single sign-on (OpenID Connect) and [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, and can add and remove demo data. New in 0.5: the suite exports all the booking data and imports it into another installation. See the [changelog](CHANGELOG.md).
+> **Status: v0.5.2.** Single sign-on (OpenID Connect) and [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, can add and remove demo data, and exports all the booking data to import it into another installation. New in 0.5.2: a dark theme that follows the device's setting. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -72,6 +72,7 @@ confirmations are optional and use your own SMTP server.
   [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard.
 - **Finnish and English** user interface, date formats and emails; each user chooses their language.
 - **Responsive:** works on phones, tablets and desktops; keyboard and screen reader friendly.
+- **Light and dark:** follows the device's light or dark setting; printed pages stay light.
 
 ## Screenshots
 
@@ -105,7 +106,7 @@ The database (`office-booking.db`) and the keys that protect the sign-in cookies
 The container runs as a non-root user in a minimal image without a shell, and has a health check.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/office-booking:<version>` (for example `0.5.1`, or `0.5` for the latest 0.5 release).
+`ghcr.io/jsp-it/office-booking:<version>` (for example `0.5.2`, or `0.5` for the latest 0.5 release).
 
 To use PostgreSQL instead of SQLite:
 
