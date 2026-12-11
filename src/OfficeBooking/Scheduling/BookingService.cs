@@ -103,7 +103,10 @@ public sealed class BookingService(
     public const int TitleMaxLength = 150;
     public const int NotesMaxLength = 1000;
 
-    public async Task<Booking> CreateAsync(Actor actor, BookingRequest request, CancellationToken ct = default)
+    public Task<Booking> CreateAsync(Actor actor, BookingRequest request, CancellationToken ct = default) =>
+        RetryOnWriteConflictAsync(() => CreateOnceAsync(actor, request, ct), ct);
+
+    private async Task<Booking> CreateOnceAsync(Actor actor, BookingRequest request, CancellationToken ct)
     {
         var title = CleanTitle(request.Title);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -151,8 +154,12 @@ public sealed class BookingService(
     /// Creates the bookable dates of a recurring booking. Dates that cannot be booked are skipped when
     /// <paramref name="skipUnavailable"/> is true; otherwise nothing is created if any date has a problem.
     /// </summary>
-    public async Task<IReadOnlyList<Booking>> CreateSeriesAsync(
-        Actor actor, BookingRequest request, RecurrenceRequest rule, bool skipUnavailable, CancellationToken ct = default)
+    public Task<IReadOnlyList<Booking>> CreateSeriesAsync(
+        Actor actor, BookingRequest request, RecurrenceRequest rule, bool skipUnavailable, CancellationToken ct = default) =>
+        RetryOnWriteConflictAsync(() => CreateSeriesOnceAsync(actor, request, rule, skipUnavailable, ct), ct);
+
+    private async Task<IReadOnlyList<Booking>> CreateSeriesOnceAsync(
+        Actor actor, BookingRequest request, RecurrenceRequest rule, bool skipUnavailable, CancellationToken ct)
     {
         var title = CleanTitle(request.Title);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -207,7 +214,10 @@ public sealed class BookingService(
     }
 
     /// <summary>Changes a booking's resource, time or details. A booking that has started keeps its start.</summary>
-    public async Task<Booking> UpdateAsync(Actor actor, int bookingId, BookingRequest request, CancellationToken ct = default)
+    public Task<Booking> UpdateAsync(Actor actor, int bookingId, BookingRequest request, CancellationToken ct = default) =>
+        RetryOnWriteConflictAsync(() => UpdateOnceAsync(actor, bookingId, request, ct), ct);
+
+    private async Task<Booking> UpdateOnceAsync(Actor actor, int bookingId, BookingRequest request, CancellationToken ct)
     {
         var title = CleanTitle(request.Title);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -466,6 +476,39 @@ public sealed class BookingService(
         {
             throw new BookingException(BookingProblem.Overlap);
         }
+    }
+
+    /// <summary>
+    /// Runs a booking transaction again when PostgreSQL ends it as a deadlock or a serialization failure. Simultaneous
+    /// requests for overlapping times can deadlock on the exclusion constraint; on the next attempt the checks see the
+    /// booking that was saved and answer <see cref="BookingProblem.Overlap"/>, as for any other overlap.
+    /// </summary>
+    private static async Task<T> RetryOnWriteConflictAsync<T>(Func<Task<T>> work, CancellationToken ct)
+    {
+        const int attempts = 5;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await work();
+            }
+            catch (Exception ex) when (attempt < attempts && IsWriteConflict(ex))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(25 * attempt), ct);
+            }
+        }
+    }
+
+    internal static bool IsWriteConflict(Exception ex)
+    {
+        for (Exception? e = ex; e is not null; e = e.InnerException)
+        {
+            if (e is PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     internal static bool IsOverlapViolation(Exception ex)
