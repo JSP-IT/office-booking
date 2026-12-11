@@ -6,6 +6,17 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-11
+
+A security update.
+
+### Security
+
+- The `Microsoft.Bcl.Cryptography` package that MailKit brings in is pinned to 10.0.16: 10.0.2 has a denial of
+  service vulnerability ([GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg),
+  CVE-2026-128145). The container images and the downloadable packages include the .NET 10.0.16 runtime, which
+  also fixes it and [GHSA-rqwp-67g9-2w53](https://github.com/advisories/GHSA-rqwp-67g9-2w53) (CVE-2026-136568).
+
 ## [0.5.2] - 2026-12-09
 
 Light and dark, like the JSP-IT Business Suite dashboard.
@@ -146,7 +157,8 @@ First release.
   release packages for Linux, Windows and macOS.
 - Sample data with ten resources, five users and bookings around the current week.
 
-[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/JSP-IT/office-booking/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/JSP-IT/office-booking/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/JSP-IT/office-booking/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/JSP-IT/office-booking/compare/v0.4.1...v0.5.0
