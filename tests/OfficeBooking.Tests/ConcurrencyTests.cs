@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using OfficeBooking.Domain;
 using OfficeBooking.Scheduling;
 using static OfficeBooking.Tests.TestApp;
@@ -41,6 +42,18 @@ public sealed class ConcurrencyTests : IAsyncLifetime
         Assert.All(results.Where(r => r != BookingProblem.None), r => Assert.Equal(BookingProblem.Overlap, r));
         await using var db = await app.Db.CreateDbContextAsync();
         Assert.Equal(1, await db.Bookings.CountAsync(b => b.ResourceId == room.Id));
+    }
+
+    [Fact]
+    public void Deadlocks_and_serialization_failures_are_retried_but_other_errors_are_not()
+    {
+        static PostgresException Postgres(string sqlState) => new("test", "ERROR", "ERROR", sqlState);
+
+        Assert.True(BookingService.IsWriteConflict(Postgres(PostgresErrorCodes.DeadlockDetected)));
+        Assert.True(BookingService.IsWriteConflict(
+            new DbUpdateException("save", new InvalidOperationException("transient", Postgres(PostgresErrorCodes.SerializationFailure)))));
+        Assert.False(BookingService.IsWriteConflict(Postgres(PostgresErrorCodes.ExclusionViolation)));
+        Assert.False(BookingService.IsWriteConflict(new DbUpdateException("save")));
     }
 
     [Fact]

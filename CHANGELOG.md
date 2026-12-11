@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- With PostgreSQL, simultaneous requests for the same time could end in an error page instead of "already booked":
+  the database can end one of them as a deadlock on the overlap constraint. Creating and changing bookings now runs
+  the transaction again after a deadlock or a serialization failure, and the checks then answer that the time is
+  taken.
+
 ## [0.5.3] - 2026-12-11
 
 A security update.
