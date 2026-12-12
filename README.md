@@ -19,7 +19,7 @@ confirmations are optional and use your own SMTP server.
 
 ![Find a space: resources with availability for the chosen time, a day bar of free and booked times, and the user's next bookings](docs/screenshots/find.png)
 
-> **Status: v0.5.3.** Single sign-on (OpenID Connect) and [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, can add and remove demo data, and exports all the booking data to import it into another installation. New in 0.5.2: a dark theme that follows the device's setting; 0.5.3 is a security update of the .NET packages. See the [changelog](CHANGELOG.md).
+> **Status: v0.6.0.** Single sign-on (OpenID Connect) and [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, can add and remove demo data, and exports all the booking data to import it into another installation. New in 0.6.0: other suite apps, such as Meeting Minutes and Employee Onboarding, see which rooms and desks are free and book them for the signed-in person. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -69,7 +69,8 @@ confirmations are optional and use your own SMTP server.
   deleted automatically, and each person's data can be exported as JSON.
 - **Single sign-on:** optional sign-in through an OpenID Connect provider such as Keycloak, and a summary, a daily
   feed, an agenda, removable demo data and an export and import of all the data for the
-  [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard.
+  [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard, and booking endpoints with which
+  other suite apps book rooms and desks for the signed-in person.
 - **Finnish and English** user interface, date formats and emails; each user chooses their language.
 - **Responsive:** works on phones, tablets and desktops; keyboard and screen reader friendly.
 - **Light and dark:** follows the device's light or dark setting; printed pages stay light.
@@ -106,7 +107,7 @@ The database (`office-booking.db`) and the keys that protect the sign-in cookies
 The container runs as a non-root user in a minimal image without a shell, and has a health check.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/office-booking:<version>` (for example `0.5.3`, or `0.5` for the latest 0.5 release).
+`ghcr.io/jsp-it/office-booking:<version>` (for example `0.6.0`, or `0.6` for the latest 0.6 release).
 
 To use PostgreSQL instead of SQLite:
 
@@ -340,6 +341,36 @@ local test suite, for example) works only when `OIDC_ISSUER` itself starts with 
 
 See the suite's [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md).
 
+### Booking from other suite apps
+
+Other apps of the suite can see which resources are free and book one for the signed-in person, with that person's
+own access token: Meeting Minutes books a meeting room for a meeting, Employee Onboarding a desk or room for a
+newcomer's first days. Nothing is set up in Office Booking; the calling app needs its address (`SUITE_BOOKING_URL`).
+
+- **Availability.** `GET /api/suite/bookings/availability?start=...&end=...` (RFC 3339 times with an offset, on one
+  day in the organisation's time zone) or `?date=YYYY-MM-DD` (that day's opening hours), with an optional `type`
+  (`room`, `desk` or `shared`) and number of `attendees`, lists the resources in use, at most 200, each with
+  whether it can be booked then and, if not, a `reason` (`booked`, `unavailable`, `closed`, `outside_opening_hours`,
+  `in_past`, `too_far_ahead`, `too_long`, `over_capacity`, `not_on_grid`, `nonexistent_time`) and a translated
+  `message`.
+- **Booking.** `POST /api/suite/bookings` with `{"resource": "3", "start": "...", "end": "...", "title": "...",
+  "attendees": 6, "source": {"app": "meeting-minutes", "title": "...", "url": "https://..."}}` (or `date` instead of
+  `start` and `end`) books for the person behind the token, with exactly the rules of the app's own pages: the
+  15-minute steps, opening hours, unavailable periods, capacity, longest booking, booking horizon and no overlaps.
+  Nobody books for someone else through it. An `Idempotency-Key` header makes a repeated request return the booking
+  made earlier (200 and `Idempotent-Replayed: true`); the same key with another body gives 422. The answer has the
+  booking's id, `version` (also the `ETag`), status, times, resource and address.
+- **Changing and cancelling.** `GET`, `PUT` (the same body; a missing `source` keeps the stored one) and `DELETE`
+  `/api/suite/bookings/{id}` read, change and cancel the person's own booking (an administrator's token also others',
+  as on the booking's page); `If-Match: "<version>"` refuses a stale change with 412. Cancelling a cancelled booking
+  answers the same again.
+- **Errors** are `{"error": "...", "message": "..."}`: 400 `validation`, 404 `not_found`, 409 `not_bookable` with
+  the `reason` (also `ended` and `cancelled` for a booking that can no longer be changed), 412 `version_mismatch`
+  and 422 `idempotency_key_reused`; tokens and roles as for the summary.
+- A booking made this way is like any other booking of the person (in *My bookings*, the calendars, emails, the
+  feed and the agenda), and its page shows where it came from, with a link ("From: Meeting Minutes: Weekly
+  meeting").
+
 ### Moving to another suite installation
 
 The suite can move all of an organisation's data from one installation to another, for example from a hosted suite
@@ -351,9 +382,10 @@ package and feeds it to the apps of the new, empty installation.
   format `office-booking-suite-export`, version 1. Its `data` holds `settings` (organisation name, time zone,
   organizer names, booking horizon, retention), `openingHours` (one entry per weekday), `equipment`, `resources`
   (with the ids of their equipment), `series` (recurrence rules), `bookings` (with their calendar `uid` and
-  `sequence`, status, cancellation and series) and `unavailablePeriods`, all with their original ids. `users` lists
-  the users (email, name, active, and `prefs` with the language and email confirmations) that bookings refer to by
-  `ref` as organizer or canceller. `counts` gives the number of records of each kind. Demo data, passwords, security
+  `sequence`, status, cancellation and series, and for a booking made from another suite app its `source` and
+  `suiteKey`) and `unavailablePeriods`, all with their original ids. `users` lists the users (email, name, active,
+  and `prefs` with the language and email confirmations) that bookings refer to by `ref` as organizer, canceller
+  or sender of an Idempotency-Key. `counts` gives the number of records of each kind. Demo data, passwords, security
   stamps, calendar feed tokens and single sign-on subjects are never exported, and the demo data is left out as its
   removal would leave it: a demo room with a real booking stays, a reference to a demo user, series or equipment is
   cleared. Times are UTC (`2027-03-22T06:00:00Z`), enum values camelCase strings (`meetingRoom`). The same data always
@@ -369,12 +401,14 @@ package and feeds it to the apps of the new, empty installation.
   and with their language and email setting, to be linked at their first single sign-on. An application with data of
   its own answers 409 `not_empty`, a document of another format or a newer version 400 `unsupported_format`, and a
   document that is not valid 400 `invalid_document` with a detail; nothing is changed then. The import sends no
-  email. The application stores no addresses of other apps, so `urlRewrites` change nothing here.
+  email. `urlRewrites` change the addresses of the bookings' sources in other apps (the longest matching `from`
+  first).
 
 ## Privacy
 
 The application stores only what booking needs: users' names, email addresses, roles, language and password hashes,
-and the bookings (resource, time, title, optional notes and number of attendees, organizer).
+and the bookings (resource, time, title, optional notes and number of attendees, organizer, and for a booking made
+from another suite app that app, the title and address of the item there and the request's Idempotency-Key).
 
 - **Private bookings** show only "Booked" to other employees. With *Show organizer names to everyone* turned off,
   employees do not see who booked a resource. Administrators always see the details.
@@ -431,7 +465,8 @@ only need to sign in again.
 - `Calendar/ICalendar.cs` writes RFC 5545 calendar files; `Email/EmailNotifier.cs` sends confirmations in the
   background with [MailKit](https://github.com/jstedfast/MailKit).
 - `Suite/` has single sign-on (OpenID Connect) and the JSP-IT Business Suite summary, feed, agenda, demo data
-  (`Data/DemoData.cs` adds and removes the demo data) and export and import (`Data/SuiteExportData.cs`).
+  (`Data/DemoData.cs` adds and removes the demo data), export and import (`Data/SuiteExportData.cs`) and the
+  booking endpoints (`Suite/SuiteBookings.cs`).
 - Texts are in `Localization/fi.json` and `en.json`; a test checks that both languages have the same keys.
 
 ## Development

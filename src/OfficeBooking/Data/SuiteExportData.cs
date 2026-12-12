@@ -54,7 +54,18 @@ public sealed record ExportBooking(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     DateTime? CancelledAt,
-    string? CancelledBy);
+    string? CancelledBy,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExportSource? Source = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExportSuiteKey? SuiteKey = null);
+
+/// <summary>The JSP-IT Business Suite app a booking was made from, with the title and address of the item there.</summary>
+public sealed record ExportSource(string App, string? Title = null, string? Url = null);
+
+/// <summary>
+/// The Idempotency-Key a booking was made with through the booking endpoint, the person who sent it and the
+/// fingerprint of that request, so that a repeated request still finds the booking after an import.
+/// </summary>
+public sealed record ExportSuiteKey(string By, string Key, string Fingerprint);
 
 /// <summary>A period when a resource, or the whole office (no resource), cannot be booked.</summary>
 public sealed record ExportPeriod(int Id, int? ResourceId, DateTime Start, DateTime End, string Reason);
@@ -89,7 +100,7 @@ public sealed record ImportPlan(
     List<EquipmentItem> Equipment,
     List<(Resource Resource, List<int> Equipment)> Resources,
     List<BookingSeries> Series,
-    List<(Booking Booking, string Organizer, string? CancelledBy)> Bookings,
+    List<(Booking Booking, string Organizer, string? CancelledBy, string? KeyOwner)> Bookings,
     List<UnavailablePeriod> Periods);
 
 /// <summary>
@@ -174,7 +185,11 @@ public static class SuiteExportData
         var bookings = (await db.Bookings.AsNoTracking().Where(b => !b.IsDemo).ToListAsync(ct)).OrderBy(b => b.Id)
             .Select(b => new ExportBooking(b.Id, b.Uid, b.ResourceId, refs[b.OrganizerId], b.Title, b.Notes, b.Attendees, b.IsPrivate, b.StartUtc, b.EndUtc,
                 b.Status, b.SeriesId is { } seriesId && seriesIds.Contains(seriesId) ? seriesId : null, b.Sequence, b.CreatedUtc, b.UpdatedUtc,
-                b.CancelledUtc, b.CancelledById is { } by && refs.TryGetValue(by, out var byRef) ? byRef : null))
+                b.CancelledUtc, b.CancelledById is { } by && refs.TryGetValue(by, out var byRef) ? byRef : null,
+                b.SourceApp is null ? null : new ExportSource(b.SourceApp, b.SourceTitle, b.SourceUrl),
+                b.SuiteKey is not null && b.SuiteFingerprint is not null && b.SuiteKeyOwnerId is { } owner && refs.TryGetValue(owner, out var ownerRef)
+                    ? new ExportSuiteKey(ownerRef, b.SuiteKey, b.SuiteFingerprint)
+                    : null))
             .ToList();
 
         var periods = (await db.UnavailablePeriods.AsNoTracking().Where(p => !p.IsDemo).ToListAsync(ct)).OrderBy(p => p.Id)
@@ -334,8 +349,9 @@ public static class SuiteExportData
         UniqueIds("series", series.Select(x => x.Id));
         var seriesIds = series.Select(x => x.Id).ToHashSet();
 
-        var bookings = new List<(Booking, string, string?)>();
+        var bookings = new List<(Booking, string, string?, string?)>();
         var uids = new HashSet<Guid>();
+        var keys = new HashSet<(string, string)>();
         foreach (var (b, i) in data.Bookings.Select((b, i) => (b, i)))
         {
             var where = $"bookings[{i}]";
@@ -350,6 +366,20 @@ public static class SuiteExportData
             Check(b.Sequence >= 0, $"{where}: sequence must not be negative");
             var organizer = Person(b.Organizer, where);
             var cancelledBy = b.CancelledBy is null ? null : Person(b.CancelledBy, where);
+            if (b.Source is { } source)
+            {
+                Check(Suite.SuiteBookings.IsAppId(source.App), $"{where}: source.app must match ^[a-z0-9-]{{1,40}}$");
+                Text(source.Title, Suite.SuiteBookings.SourceTitleMaxLength, required: false, $"{where}: source.title");
+                Check(source.Url is null || Suite.SuiteBookings.IsWebAddress(source.Url), $"{where}: source.url must be an http or https address of at most 500 characters");
+            }
+            string? keyOwner = null;
+            if (b.SuiteKey is { } key)
+            {
+                keyOwner = Person(key.By, where);
+                Check(Suite.SuiteBookings.IsIdempotencyKey(key.Key), $"{where}: suiteKey.key is not a valid Idempotency-Key");
+                Check(key.Fingerprint is { Length: 64 } && key.Fingerprint.All(char.IsAsciiHexDigitLower), $"{where}: suiteKey.fingerprint must be 64 lowercase hex digits");
+                Check(keys.Add((key.By, key.Key)), $"{where}: duplicate suiteKey {key.Key}");
+            }
             bookings.Add((new Booking
             {
                 Id = b.Id,
@@ -367,7 +397,12 @@ public static class SuiteExportData
                 CreatedUtc = b.CreatedAt,
                 UpdatedUtc = b.UpdatedAt,
                 CancelledUtc = b.CancelledAt,
-            }, organizer, cancelledBy));
+                SourceApp = b.Source?.App,
+                SourceTitle = b.Source?.Title,
+                SourceUrl = b.Source?.Url,
+                SuiteKey = b.SuiteKey?.Key,
+                SuiteFingerprint = b.SuiteKey?.Fingerprint,
+            }, organizer, cancelledBy, keyOwner));
         }
         UniqueIds("bookings", bookings.Select(b => b.Item1.Id));
 
@@ -478,10 +513,11 @@ public static class SuiteExportData
         }
         db.BookingSeries.AddRange(plan.Series);
         await db.SaveChangesAsync(ct);
-        foreach (var (booking, organizer, cancelledBy) in plan.Bookings)
+        foreach (var (booking, organizer, cancelledBy, keyOwner) in plan.Bookings)
         {
             booking.OrganizerId = users[organizer].Id;
             booking.CancelledById = cancelledBy is null ? null : users[cancelledBy].Id;
+            booking.SuiteKeyOwnerId = keyOwner is null ? null : users[keyOwner].Id;
             db.Bookings.Add(booking);
         }
         db.UnavailablePeriods.AddRange(plan.Periods);

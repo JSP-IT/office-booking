@@ -17,7 +17,7 @@ distributing the application under MIT.
 | .NET runtime and ASP.NET Core | 10.0 | MIT |
 | Microsoft.EntityFrameworkCore.Sqlite | 10.0.15 | MIT |
 | Npgsql.EntityFrameworkCore.PostgreSQL (and Npgsql) | 10.0.4 | PostgreSQL |
-| MailKit (and MimeKit) | 5.0.0 | MIT |
+| MailKit (and MimeKit) | 5.1.0 | MIT |
 | Microsoft.AspNetCore.Authentication.OpenIdConnect, Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | MIT |
 | Microsoft.IdentityModel (Protocols, Protocols.OpenIdConnect, JsonWebTokens, Tokens, Logging, Abstractions), System.IdentityModel.Tokens.Jwt | 8.19.2 | MIT |
 

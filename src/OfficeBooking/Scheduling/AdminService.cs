@@ -325,6 +325,11 @@ public sealed class AdminService(
         var user = await db.Users.FindAsync([id], ct) ?? throw new AdminException("not_found");
         var resourceIds = await db.Bookings.Where(b => b.OrganizerId == id).Select(b => b.ResourceId).Distinct().ToListAsync(ct);
         await db.Bookings.Where(b => b.OrganizerId == id).ExecuteDeleteAsync(ct);
+        // The person's Idempotency-Keys on bookings that an administrator has since given to someone else.
+        await db.Bookings.Where(b => b.SuiteKeyOwnerId == id).ExecuteUpdateAsync(s => s
+            .SetProperty(b => b.SuiteKeyOwnerId, (int?)null)
+            .SetProperty(b => b.SuiteKey, (string?)null)
+            .SetProperty(b => b.SuiteFingerprint, (string?)null), ct);
         db.Users.Remove(user);
         await db.SaveChangesAsync(ct);
         await EnsureAdminAsync(db, ct);

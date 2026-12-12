@@ -195,6 +195,7 @@ public static class PersonalData
                 status = b.Status.ToString(),
                 b.CreatedUtc,
                 b.CancelledUtc,
+                source = b.SourceApp is null ? null : new { app = b.SourceApp, title = b.SourceTitle, url = b.SourceUrl },
             }),
         };
     }
