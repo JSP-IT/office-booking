@@ -130,7 +130,7 @@ public static class SuiteExport
 
     /// <summary>
     /// Reads and checks an import request: <c>contract</c>, <c>exportId</c>, the document's format and version, the
-    /// URL rewrites (the app stores no addresses of other apps, so they change nothing here) and the document itself.
+    /// URL rewrites (applied to the addresses of the bookings' sources in other apps) and the document itself.
     /// Returns the validated plan or the error answer.
     /// </summary>
     internal static ((ImportPlan Plan, string ExportId)? Request, IResult Error) Read(JsonElement root)
@@ -171,6 +171,15 @@ public static class SuiteExport
             }
             var users = usersElement.Deserialize<List<ExportUser>>(SuiteExportData.Json) ?? throw new InvalidDocumentException("users must be a list.");
             var data = dataElement.Deserialize<ExportData>(SuiteExportData.Json) ?? throw new InvalidDocumentException("data must be an object.");
+            if (root.TryGetProperty("urlRewrites", out var list) && list.ValueKind == JsonValueKind.Array)
+            {
+                var pairs = list.EnumerateArray().Select(r => (From: r.GetProperty("from").GetString()!, To: r.GetProperty("to").GetString()!))
+                    .OrderByDescending(r => r.From.Length).ToList();
+                data = data with
+                {
+                    Bookings = [.. data.Bookings.Select(b => b.Source?.Url is { } url ? b with { Source = b.Source with { Url = Rewrite(url, pairs) } } : b)],
+                };
+            }
             return ((SuiteExportData.Validate(users, data), exportId), Results.Empty);
         }
         catch (JsonException e)
@@ -181,6 +190,19 @@ public static class SuiteExport
         {
             return (null, Invalid(e.Message));
         }
+    }
+
+    /// <summary>Replaces a leading <c>from</c> with its <c>to</c>, the longest <c>from</c> first; other addresses stay.</summary>
+    internal static string Rewrite(string url, IReadOnlyList<(string From, string To)> rewrites)
+    {
+        foreach (var (from, to) in rewrites)
+        {
+            if (url.StartsWith(from, StringComparison.Ordinal))
+            {
+                return to + url[from.Length..];
+            }
+        }
+        return url;
     }
 
     private static bool ValidRewrites(JsonElement rewrites) =>

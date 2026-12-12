@@ -58,6 +58,24 @@ public sealed class Booking
     /// <summary>Added by the JSP-IT Business Suite demo data, which removes it again.</summary>
     public bool IsDemo { get; set; }
 
+    /// <summary>The JSP-IT Business Suite app the booking was made from (POST /api/suite/bookings), or null.</summary>
+    public string? SourceApp { get; set; }
+
+    /// <summary>The title of the item in that app, for example a meeting, or null.</summary>
+    public string? SourceTitle { get; set; }
+
+    /// <summary>The address of the item in that app (http or https), or null.</summary>
+    public string? SourceUrl { get; set; }
+
+    /// <summary>The caller's Idempotency-Key of POST /api/suite/bookings, unique per person (<see cref="SuiteKeyOwnerId"/>).</summary>
+    public string? SuiteKey { get; set; }
+
+    /// <summary>The person who made the booking with <see cref="SuiteKey"/>.</summary>
+    public int? SuiteKeyOwnerId { get; set; }
+
+    /// <summary>SHA-256 (hex) of the request that came with <see cref="SuiteKey"/>, to refuse the key with another request.</summary>
+    public string? SuiteFingerprint { get; set; }
+
     public bool IsActive => Status == BookingStatus.Active;
 
     public TimeSpan Duration => EndUtc - StartUtc;

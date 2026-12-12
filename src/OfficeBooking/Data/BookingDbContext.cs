@@ -78,6 +78,15 @@ public class BookingDbContext(DbContextOptions options) : DbContext(options)
             booking.HasIndex(b => new { b.ResourceId, b.StartUtc });
             booking.HasIndex(b => new { b.OrganizerId, b.StartUtc });
             booking.HasIndex(b => b.Uid).IsUnique();
+            booking.Property(b => b.SourceApp).HasMaxLength(40);
+            booking.Property(b => b.SourceTitle).HasMaxLength(200);
+            booking.Property(b => b.SourceUrl).HasMaxLength(500);
+            booking.Property(b => b.SuiteKey).HasMaxLength(80);
+            booking.Property(b => b.SuiteFingerprint).HasMaxLength(64);
+            // NULLs are distinct in a unique index, so bookings without a key never collide.
+            // No foreign key: on SQLite it would rebuild the table and lose the overlap triggers. User ids are never
+            // reused, and deleting a user clears their keys (AdminService.DeleteUserAsync).
+            booking.HasIndex(b => new { b.SuiteKeyOwnerId, b.SuiteKey }).IsUnique();
             booking.HasOne(b => b.Resource).WithMany().OnDelete(DeleteBehavior.Restrict);
             booking.HasOne(b => b.Organizer).WithMany().HasForeignKey(b => b.OrganizerId).OnDelete(DeleteBehavior.Cascade);
             booking.HasOne(b => b.CancelledBy).WithMany().HasForeignKey(b => b.CancelledById).OnDelete(DeleteBehavior.SetNull);

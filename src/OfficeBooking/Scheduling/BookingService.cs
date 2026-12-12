@@ -32,6 +32,7 @@ public enum BookingProblem
     InvalidTitle,
     SeriesTooLong,
     SeriesEmpty,
+    VersionMismatch,
 }
 
 public sealed class BookingException(BookingProblem problem, string? detail = null)
@@ -64,7 +65,25 @@ public sealed record BookingRequest
 
     /// <summary>Another user to book for; administrators only. Null books for the actor.</summary>
     public int? OrganizerId { get; init; }
+
+    /// <summary>The JSP-IT Business Suite app the booking comes from. Null keeps the stored source on a change.</summary>
+    public BookingSource? Source { get; init; }
+
+    /// <summary>The caller's Idempotency-Key of a new booking, kept with it for the actor; null for none.</summary>
+    public IdempotencyKey? Idempotency { get; init; }
+
+    /// <summary>
+    /// The <see cref="Booking.Sequence"/> the caller last saw; a change or cancellation of a booking that has another one
+    /// is refused with <see cref="BookingProblem.VersionMismatch"/>. Null for no check.
+    /// </summary>
+    public int? ExpectedSequence { get; init; }
 }
+
+/// <summary>Where a booking made by another JSP-IT Business Suite app comes from, for example a meeting.</summary>
+public sealed record BookingSource(string App, string? Title, string? Url);
+
+/// <summary>An Idempotency-Key and the fingerprint of the request that came with it.</summary>
+public sealed record IdempotencyKey(string Key, string Fingerprint);
 
 public sealed record OccurrenceCheck(DateOnly Date, DateTime? StartUtc, DateTime? EndUtc, BookingProblem Problem, string? Detail)
 {
@@ -131,6 +150,12 @@ public sealed class BookingService(
                 IsPrivate = request.IsPrivate,
                 StartUtc = check.StartUtc!.Value,
                 EndUtc = check.EndUtc!.Value,
+                SourceApp = request.Source?.App,
+                SourceTitle = request.Source?.Title,
+                SourceUrl = request.Source?.Url,
+                SuiteKey = request.Idempotency?.Key,
+                SuiteKeyOwnerId = request.Idempotency is null ? null : actor.UserId,
+                SuiteFingerprint = request.Idempotency?.Fingerprint,
             };
             db.Bookings.Add(booking);
             await SaveAsync(db, ct);
@@ -229,6 +254,10 @@ public sealed class BookingService(
         {
             booking = await db.Bookings.SingleOrDefaultAsync(b => b.Id == bookingId, ct) ?? throw new BookingException(BookingProblem.NotFound);
             Authorize(actor, booking);
+            if (request.ExpectedSequence is { } expected && expected != booking.Sequence)
+            {
+                throw new BookingException(BookingProblem.VersionMismatch);
+            }
             if (!booking.IsActive || booking.EndUtc <= snapshot.Clock.UtcNow)
             {
                 throw new BookingException(BookingProblem.Ended);
@@ -256,6 +285,10 @@ public sealed class BookingService(
             booking.IsPrivate = request.IsPrivate;
             booking.StartUtc = check.StartUtc!.Value;
             booking.EndUtc = check.EndUtc!.Value;
+            if (request.Source is { } source)
+            {
+                (booking.SourceApp, booking.SourceTitle, booking.SourceUrl) = (source.App, source.Title, source.Url);
+            }
             booking.Sequence++;
             booking.UpdatedUtc = snapshot.Clock.UtcNow;
             await SaveAsync(db, ct);
@@ -266,13 +299,22 @@ public sealed class BookingService(
         return booking;
     }
 
-    /// <summary>Cancels a booking, or a booking and the later bookings of its series. Returns the number cancelled.</summary>
-    public async Task<int> CancelAsync(Actor actor, int bookingId, CancelScope scope = CancelScope.This, CancellationToken ct = default)
+    /// <summary>
+    /// Cancels a booking, or a booking and the later bookings of its series. Returns the number cancelled. With
+    /// <paramref name="expectedSequence"/>, a booking that has changed since is refused with
+    /// <see cref="BookingProblem.VersionMismatch"/>.
+    /// </summary>
+    public async Task<int> CancelAsync(Actor actor, int bookingId, CancelScope scope = CancelScope.This, int? expectedSequence = null,
+        CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var now = settings.Clock.UtcNow;
         var booking = await db.Bookings.SingleOrDefaultAsync(b => b.Id == bookingId, ct) ?? throw new BookingException(BookingProblem.NotFound);
         Authorize(actor, booking);
+        if (expectedSequence is { } expected && expected != booking.Sequence)
+        {
+            throw new BookingException(BookingProblem.VersionMismatch);
+        }
         if (!booking.IsActive || booking.EndUtc <= now)
         {
             throw new BookingException(BookingProblem.Ended);

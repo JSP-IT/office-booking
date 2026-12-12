@@ -315,6 +315,65 @@ public sealed class SuiteExportDataTests : IAsyncLifetime
         await using var db = await target.Db.CreateDbContextAsync();
         Assert.Equal((0, 0), (await db.Users.CountAsync(), await db.Resources.CountAsync()));
     }
+
+    [Fact]
+    public async Task Bookings_from_other_apps_keep_their_source_and_key_and_the_source_address_is_rewritten()
+    {
+        var emma = await source.UserAsync("Emma");
+        var room = await source.ResourceAsync("Aalto");
+        var fingerprint = new string('a', 64);
+        var linked = await source.Bookings.CreateAsync(As(emma), Request(room, Monday, "10:00", "11:00", "Weekly meeting") with
+        {
+            Source = new BookingSource("meeting-minutes", "Weekly meeting 22.3.2027", "https://meetings.old.example/meetings/12"),
+            Idempotency = new IdempotencyKey("meeting-minutes:meeting:12:booking:1", fingerprint),
+        });
+        await source.Bookings.CreateAsync(As(emma), Request(room, Monday, "12:00", "13:00", "Own booking"));
+        var document = await ExportAsync(source);
+
+        var exported = document["data"]!["bookings"]!.AsArray();
+        Assert.Equal("""{"app":"meeting-minutes","title":"Weekly meeting 22.3.2027","url":"https://meetings.old.example/meetings/12"}""",
+            exported[0]!["source"]!.ToJsonString());
+        Assert.Equal($$"""{"by":"u1","key":"meeting-minutes:meeting:12:booking:1","fingerprint":"{{fingerprint}}"}""", exported[0]!["suiteKey"]!.ToJsonString());
+        Assert.False(exported[1]!.AsObject().ContainsKey("source"));
+        Assert.False(exported[1]!.AsObject().ContainsKey("suiteKey"));
+
+        var body = new JsonObject
+        {
+            ["contract"] = 1,
+            ["exportId"] = "export-2",
+            ["document"] = document.DeepClone(),
+            ["urlRewrites"] = new JsonArray(
+                new JsonObject { ["from"] = "https://meetings.old.example", ["to"] = "https://meetings.new.example" },
+                new JsonObject { ["from"] = "https://meetings.old.example/meetings/", ["to"] = "https://minutes.example/m/" }),
+        };
+        using var parsed = JsonDocument.Parse(body.ToJsonString());
+        var (request, _) = SuiteExport.Read(parsed.RootElement);
+        Assert.NotNull(request);
+        Assert.True((await SuiteExportData.ImportAsync(target.Db, request.Value.Plan, request.Value.ExportId, target.Time.Now.UtcDateTime)).Succeeded);
+
+        await using (var db = await target.Db.CreateDbContextAsync())
+        {
+            var imported = await db.Bookings.SingleAsync(b => b.Id == linked.Id);
+            var owner = await db.Users.SingleAsync(u => u.Email == "emma@example.com");
+            // The longest matching address wins.
+            Assert.Equal(("meeting-minutes", "Weekly meeting 22.3.2027", "https://minutes.example/m/12"), (imported.SourceApp, imported.SourceTitle, imported.SourceUrl));
+            Assert.Equal(("meeting-minutes:meeting:12:booking:1", owner.Id, fingerprint), (imported.SuiteKey, imported.SuiteKeyOwnerId, imported.SuiteFingerprint));
+        }
+
+        void Refused(Action<JsonNode> change, string detail)
+        {
+            var copy = document.DeepClone();
+            change(copy);
+            var e = Assert.Throws<InvalidDocumentException>(() => Plan(copy));
+            Assert.Contains(detail, e.Message, StringComparison.Ordinal);
+        }
+        Refused(d => d["data"]!["bookings"]![0]!["source"]!["url"] = "javascript:alert(1)", "source.url");
+        Refused(d => d["data"]!["bookings"]![0]!["source"]!["app"] = "Meeting Minutes", "source.app");
+        Refused(d => d["data"]!["bookings"]![0]!["suiteKey"]!["by"] = "u9", "unknown user ref u9");
+        Refused(d => d["data"]!["bookings"]![0]!["suiteKey"]!["key"] = "a key with spaces", "suiteKey.key");
+        Refused(d => d["data"]!["bookings"]![0]!["suiteKey"]!["fingerprint"] = "abc", "suiteKey.fingerprint");
+        Refused(d => d["data"]!["bookings"]![1]!["suiteKey"] = d["data"]!["bookings"]![0]!["suiteKey"]!.DeepClone(), "duplicate suiteKey");
+    }
 }
 
 /// <summary>The endpoints, on the running application with single sign-on (SQLite).</summary>
@@ -442,7 +501,7 @@ public sealed class SuiteExportTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, badRewrite.StatusCode);
         Assert.Equal(before.GetRawText(), (await StatusAsync(target)).GetRawText());
 
-        // The app stores no addresses of other apps, so the URL rewrites change nothing.
+        // The URL rewrites change only the addresses of the bookings' sources in other apps; the sample data has none.
         var response = await ImportAsync(target, document, [new JsonObject { ["from"] = "https://booking.old.example", ["to"] = "https://booking.new.example" }]);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var answer = await response.Content.ReadFromJsonAsync<JsonElement>();

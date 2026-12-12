@@ -17,7 +17,7 @@ namespace OfficeBooking.Migrations.Postgres
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -67,10 +67,33 @@ namespace OfficeBooking.Migrations.Postgres
                     b.Property<int?>("SeriesId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("SourceApp")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("SourceTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("SourceUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<DateTime>("StartUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SuiteFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("SuiteKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int?>("SuiteKeyOwnerId")
                         .HasColumnType("integer");
 
                     b.Property<string>("Title")
@@ -96,6 +119,9 @@ namespace OfficeBooking.Migrations.Postgres
                     b.HasIndex("OrganizerId", "StartUtc");
 
                     b.HasIndex("ResourceId", "StartUtc");
+
+                    b.HasIndex("SuiteKeyOwnerId", "SuiteKey")
+                        .IsUnique();
 
                     b.ToTable("Bookings", t =>
                         {

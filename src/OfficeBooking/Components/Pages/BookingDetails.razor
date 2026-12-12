@@ -58,6 +58,24 @@ else if (booking is not null)
                 {
                     <tr><th scope="row">@T["booking.notes"]</th><td class="nl">@booking.Notes</td></tr>
                 }
+                @if (booking.SourceApp is { } sourceApp)
+                {
+                    var sourceName = SuiteBookings.AppName(sourceApp);
+                    var sourceText = booking.SourceTitle is null ? sourceName : T["booking.source_value", sourceName, booking.SourceTitle];
+                    <tr>
+                        <th scope="row">@T["booking.source"]</th>
+                        <td>
+                            @if (SuiteBookings.IsWebAddress(booking.SourceUrl))
+                            {
+                                <a href="@booking.SourceUrl" target="_blank" rel="noopener noreferrer">@sourceText</a>
+                            }
+                            else
+                            {
+                                @sourceText
+                            }
+                        </td>
+                    </tr>
+                }
                 <tr><th scope="row">@T["booking.created_at"]</th><td>@Formats.Date(clock.LocalDate(booking.CreatedUtc)) @Formats.Time(clock.ToLocal(booking.CreatedUtc))</td></tr>
                 @if (booking.CancelledUtc is { } cancelled)
                 {

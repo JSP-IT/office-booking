@@ -6,6 +6,27 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-12
+
+Other JSP-IT Business Suite apps book rooms and desks for the signed-in person.
+
+### Added
+
+- Booking endpoints of the suite (integration contract 1): `GET /api/suite/bookings/availability` lists the
+  resources with whether each can be booked for a time (`start` and `end`) or a whole working day (`date`), and why
+  not; `POST /api/suite/bookings` books one for the person behind the access token; `GET`, `PUT` and `DELETE
+  /api/suite/bookings/{id}` read, change and cancel it. Meeting Minutes uses them to book a room for a meeting and
+  Employee Onboarding a desk or room for a newcomer's first days.
+- The bookings follow exactly the rules of the app's own pages (15-minute steps, opening hours, unavailable periods,
+  capacity, longest booking, booking horizon, no overlaps) and are always the person's own: nobody books for someone
+  else through the endpoints. An `Idempotency-Key` returns the booking made earlier instead of booking twice, and
+  `If-Match` refuses a stale change. Errors are `{"error", "message"}` with a `reason` for a time that cannot be
+  booked, in Finnish or English.
+- A booking made from another app shows where it came from on its page, with a link, and in the personal data
+  export.
+- The suite export and import keep the source and the Idempotency-Key of such bookings, and `urlRewrites` now
+  change the source addresses.
+
 ### Fixed
 
 - With PostgreSQL, simultaneous requests for the same time could end in an error page instead of "already booked":
@@ -164,7 +185,8 @@ First release.
   release packages for Linux, Windows and macOS.
 - Sample data with ten resources, five users and bookings around the current week.
 
-[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.5.3...HEAD
+[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/JSP-IT/office-booking/compare/v0.5.3...v0.6.0
 [0.5.3]: https://github.com/JSP-IT/office-booking/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/JSP-IT/office-booking/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/JSP-IT/office-booking/compare/v0.5.0...v0.5.1

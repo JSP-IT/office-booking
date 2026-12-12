@@ -15,7 +15,7 @@ namespace OfficeBooking.Migrations.Sqlite
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("OfficeBooking.Domain.Booking", b =>
                 {
@@ -60,10 +60,33 @@ namespace OfficeBooking.Migrations.Sqlite
                     b.Property<int?>("SeriesId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("SourceApp")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("StartUtc")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SuiteFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SuiteKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SuiteKeyOwnerId")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Title")
@@ -89,6 +112,9 @@ namespace OfficeBooking.Migrations.Sqlite
                     b.HasIndex("OrganizerId", "StartUtc");
 
                     b.HasIndex("ResourceId", "StartUtc");
+
+                    b.HasIndex("SuiteKeyOwnerId", "SuiteKey")
+                        .IsUnique();
 
                     b.ToTable("Bookings", t =>
                         {
