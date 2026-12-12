@@ -27,6 +27,10 @@ Other JSP-IT Business Suite apps book rooms and desks for the signed-in person.
 - The suite export and import keep the source and the Idempotency-Key of such bookings, and `urlRewrites` now
   change the source addresses.
 
+### Changed
+
+- MailKit, which sends the email notifications, is updated from 5.0.0 to 5.1.0.
+
 ### Fixed
 
 - With PostgreSQL, simultaneous requests for the same time could end in an error page instead of "already booked":

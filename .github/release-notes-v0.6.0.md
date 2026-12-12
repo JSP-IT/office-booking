@@ -8,6 +8,7 @@ Office Booking 0.6.0 lets the other apps of [JSP-IT Business Suite](https://gith
 - **Kept in step**: `GET`, `PUT` and `DELETE /api/suite/bookings/{id}` read, change and cancel the person's booking, with its `version` as the `ETag`; `If-Match` refuses a stale change with 412. Cancelling twice answers the same.
 - **Where it came from**: a booking made from another app shows the app and the item there, with a link, on its page and in the personal data export. The suite export and import keep it, and `urlRewrites` change its address.
 - **Fixed**: with PostgreSQL, simultaneous requests for the same time could end in an error page instead of "already booked".
+- **Updated**: MailKit, which sends the email notifications, is now 5.1.0.
 - **Container images** for `linux/amd64` and `linux/arm64`: `ghcr.io/jsp-it/office-booking:0.6.0`.
 
 ## Upgrading
