@@ -42,9 +42,26 @@ public sealed class FakeOidcProvider : HttpMessageHandler
     private readonly RSA key = RSA.Create(2048);
     private readonly RSA unknownKey = RSA.Create(2048);
     private readonly ConcurrentDictionary<string, (string IdToken, string Challenge)> codes = new();
+    private readonly ConcurrentDictionary<string, bool> refreshTokens = new();
+    private int refreshes;
 
     /// <summary>When true, every request fails as if the provider were down.</summary>
     public bool Unreachable { get; set; }
+
+    /// <summary>The lifetime of the access tokens the token endpoint gives (<c>expires_in</c>), in seconds.</summary>
+    public int AccessTokenSeconds { get; set; } = 300;
+
+    /// <summary>When true, the token endpoint refuses every refresh token.</summary>
+    public bool RefuseRefresh { get; set; }
+
+    /// <summary>How long a refresh takes, to let parallel calls meet.</summary>
+    public TimeSpan RefreshDelay { get; set; }
+
+    /// <summary>Every access token the token endpoint has given, in order.</summary>
+    public ConcurrentQueue<string> AccessTokens { get; } = new();
+
+    /// <summary>The number of refreshes the token endpoint has answered.</summary>
+    public int Refreshes => Volatile.Read(ref refreshes);
 
     /// <summary>The settings that turn single sign-on on with this provider.</summary>
     public static Dictionary<string, string> Settings(bool localLogin) => new()
@@ -115,6 +132,21 @@ public sealed class FakeOidcProvider : HttpMessageHandler
         {
             var form = QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync(cancellationToken));
             string Field(string name) => form.TryGetValue(name, out var v) ? v.ToString() : string.Empty;
+            if (Field("grant_type") == "refresh_token")
+            {
+                if (RefreshDelay > TimeSpan.Zero)
+                {
+                    await Task.Delay(RefreshDelay, cancellationToken);
+                }
+                var client = Field("client_id") == ClientId && Field("client_secret") == ClientSecret;
+                if (RefuseRefresh || !client || !refreshTokens.TryRemove(Field("refresh_token"), out _))
+                {
+                    return Json(new { error = "invalid_grant" }, HttpStatusCode.BadRequest);
+                }
+                Interlocked.Increment(ref refreshes);
+                return Json(Tokens(idToken: null));
+            }
+
             var known = codes.TryRemove(Field("code"), out var issued);
             var valid = known && Field("grant_type") == "authorization_code"
                 && Field("client_id") == ClientId && Field("client_secret") == ClientSecret
@@ -125,10 +157,32 @@ public sealed class FakeOidcProvider : HttpMessageHandler
                 return Json(new { error = "invalid_grant" }, HttpStatusCode.BadRequest);
             }
 
-            return Json(new { access_token = "opaque", token_type = "Bearer", expires_in = 300, id_token = issued.IdToken });
+            return Json(Tokens(issued.IdToken));
         }
 
         return new HttpResponseMessage(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>A token endpoint answer with a new access token and a new (rotated) refresh token.</summary>
+    private Dictionary<string, object> Tokens(string? idToken)
+    {
+        var access = "access-" + Guid.NewGuid().ToString("N");
+        var refresh = "refresh-" + Guid.NewGuid().ToString("N");
+        AccessTokens.Enqueue(access);
+        refreshTokens[refresh] = true;
+        var answer = new Dictionary<string, object>
+        {
+            ["access_token"] = access,
+            ["token_type"] = "Bearer",
+            ["expires_in"] = AccessTokenSeconds,
+            ["refresh_token"] = refresh,
+            ["refresh_expires_in"] = 1800,
+        };
+        if (idToken is not null)
+        {
+            answer["id_token"] = idToken;
+        }
+        return answer;
     }
 
     protected override void Dispose(bool disposing)

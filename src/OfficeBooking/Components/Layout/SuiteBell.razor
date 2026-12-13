@@ -1,0 +1,15 @@
+@* The bell of the suite bar: a link to the dashboard's notification panel with the number of unread notifications. The
+   badge's words for screen readers come from the dashboard ("3 unread"). *@
+<a class="suite-bell" href="@Bar.PanelUrl" title="@T["suite.bar.notifications"]">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z" /></svg>
+    <span class="sr-only">@T["suite.bar.notifications"]</span>
+    @if (Bar.Unread > 0)
+    {
+        <span class="suite-bell-badge"><span aria-hidden="true">@Bar.Badge</span><span class="sr-only">, @Bar.UnreadText</span></span>
+    }
+</a>
+
+@code {
+    [Parameter, EditorRequired]
+    public SuiteBarAnswer Bar { get; set; } = default!;
+}

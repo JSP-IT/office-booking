@@ -210,6 +210,16 @@ a:hover { text-decoration: underline; }
 .lang-light button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .suite-link { color: var(--topbar-text); font-size: 0.85rem; font-weight: 550; white-space: nowrap; }
 .suite-link:hover { color: #fff; }
+/* The suite bar: the bell next to the link back to the dashboard, and the administrators' messages under the top bar. */
+.suite-bell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 0.5rem; color: var(--topbar-text); }
+.suite-bell:hover { color: #fff; background: rgb(255 255 255 / 0.1); text-decoration: none; }
+.suite-bell svg { width: 1.25rem; height: 1.25rem; fill: currentColor; }
+.suite-bell-badge { position: absolute; top: -0.15rem; right: -0.3rem; min-width: 1.15rem; height: 1.15rem; padding: 0 0.3rem; border-radius: 999px; background: #fff; color: var(--topbar); font-size: 0.7rem; font-weight: 700; line-height: 1.15rem; text-align: center; }
+.suite-messages { max-width: 90rem; margin: 1rem auto 0; padding: 0 1.25rem; display: grid; gap: 0.5rem; }
+.suite-message { align-items: center; }
+.suite-message p { flex: 1 1 auto; }
+.suite-message a { color: inherit; text-decoration: underline; font-weight: 600; }
+main:focus { outline: none; }
 .mobile-nav { display: none; }
 
 @media (max-width: 60rem) {

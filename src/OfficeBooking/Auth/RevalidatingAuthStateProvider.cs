@@ -1,18 +1,27 @@
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server;
+using OfficeBooking.Suite;
 
 namespace OfficeBooking.Auth;
 
 /// <summary>
 /// Re-checks the signed-in account of every open page each minute, so that deactivating a user, changing their
-/// password or role, or deleting them ends their open sessions too, not just new requests.
+/// password or role, or deleting them ends their open sessions too, not just new requests. An ended session's tokens for
+/// the suite bar are discarded with it.
 /// </summary>
-public sealed class RevalidatingAuthStateProvider(ILoggerFactory loggerFactory, AccountService accounts)
+public sealed class RevalidatingAuthStateProvider(ILoggerFactory loggerFactory, AccountService accounts, SuiteTokenStore tokens)
     : RevalidatingServerAuthenticationStateProvider(loggerFactory)
 {
     protected override TimeSpan RevalidationInterval => TimeSpan.FromMinutes(1);
 
-    protected override async Task<bool> ValidateAuthenticationStateAsync(AuthenticationState authenticationState, CancellationToken cancellationToken) =>
-        authenticationState.User.Identity?.IsAuthenticated != true
-        || await accounts.ValidateAsync(authenticationState.User, cancellationToken) is not null;
+    protected override async Task<bool> ValidateAuthenticationStateAsync(AuthenticationState authenticationState, CancellationToken cancellationToken)
+    {
+        var user = authenticationState.User;
+        if (user.Identity?.IsAuthenticated != true || await accounts.ValidateAsync(user, cancellationToken) is not null)
+        {
+            return true;
+        }
+        tokens.Remove(user);
+        return false;
+    }
 }

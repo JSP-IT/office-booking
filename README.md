@@ -19,7 +19,7 @@ confirmations are optional and use your own SMTP server.
 
 ![Find a space: resources with availability for the chosen time, a day bar of free and booked times, and the user's next bookings](docs/screenshots/find.png)
 
-> **Status: v0.6.0.** Single sign-on (OpenID Connect) and [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, can add and remove demo data, and exports all the booking data to import it into another installation. New in 0.6.0: other suite apps, such as Meeting Minutes and Employee Onboarding, see which rooms and desks are free and book them for the signed-in person. See the [changelog](CHANGELOG.md).
+> **Status: v0.7.0.** Single sign-on (OpenID Connect) and [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, can add and remove demo data, and exports all the booking data to import it into another installation; other suite apps, such as Meeting Minutes and Employee Onboarding, see which rooms and desks are free and book them for the signed-in person. New in 0.7.0: the suite's bell and the administrators' messages in the top bar, and a notification to the dashboard when someone else cancels your booking. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -69,8 +69,9 @@ confirmations are optional and use your own SMTP server.
   deleted automatically, and each person's data can be exported as JSON.
 - **Single sign-on:** optional sign-in through an OpenID Connect provider such as Keycloak, and a summary, a daily
   feed, an agenda, removable demo data and an export and import of all the data for the
-  [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard, and booking endpoints with which
-  other suite apps book rooms and desks for the signed-in person.
+  [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard, booking endpoints with which
+  other suite apps book rooms and desks for the signed-in person, notifications for the suite's bell, and the bell
+  and the suite administrators' messages in the top bar.
 - **Finnish and English** user interface, date formats and emails; each user chooses their language.
 - **Responsive:** works on phones, tablets and desktops; keyboard and screen reader friendly.
 - **Light and dark:** follows the device's light or dark setting; printed pages stay light.
@@ -107,7 +108,7 @@ The database (`office-booking.db`) and the keys that protect the sign-in cookies
 The container runs as a non-root user in a minimal image without a shell, and has a health check.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/office-booking:<version>` (for example `0.6.0`, or `0.6` for the latest 0.6 release).
+`ghcr.io/jsp-it/office-booking:<version>` (for example `0.7.0`, or `0.7` for the latest 0.7 release).
 
 To use PostgreSQL instead of SQLite:
 
@@ -276,7 +277,8 @@ Settings come from `appsettings.json` or environment variables (`__` separates t
 | `OIDC_CLIENT_SECRET` | | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
 | `OIDC_PROVIDER_NAME` | | Name on the sign-in button, for example `JSP-IT Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in, the setup page, password changes and adding users when single sign-on is on. |
-| `SUITE_URL` | | Address of the JSP-IT Business Suite dashboard, linked from the header. |
+| `SUITE_URL` | | Address of the JSP-IT Business Suite dashboard, linked from the header. With single sign-on also the bell and the administrators' messages (see [Notifications and messages in the suite](#notifications-and-messages-in-the-suite)). |
+| `SUITE_INTERNAL_URL` | (`SUITE_URL`) | The dashboard's address for calls from the server, for example `http://portal:8080` inside the suite's container network. |
 
 Behind a reverse proxy with HTTPS, set `Security__SecureCookies=true` and `Security__TrustedProxies` to the proxy's
 address (or `Security__TrustedNetworks` to its network, when its address changes).
@@ -325,6 +327,10 @@ local test suite, for example) works only when `OIDC_ISSUER` itself starts with 
   (recurring bookings are stored one occurrence at a time), at most 500, sorted by their start. `from` and `to` are
   required and the range can have at most 92 days; `tz` defaults to the organisation's time zone. Anything else
   gives 400. The tokens, roles and errors are as for the feed.
+- **Suite notifications.** `GET /api/suite/notifications?since=2026-11-12T08:00:00Z` answers the dashboard's bell and
+  notification panel with the person's bookings that someone else, such as an administrator, cancelled (kind
+  `booking_cancelled_by_other`), newest first, at most 100. See
+  [Notifications and messages in the suite](#notifications-and-messages-in-the-suite).
 - **Suite demo data.** `GET /api/suite/demo` tells whether demo data is there (any role); `POST
   /api/suite/demo?tz=Europe/Helsinki` adds one fresh set and `DELETE /api/suite/demo` removes it (the `admin` role
   only, others get 403). Each answers `{"contract": 1, "app": "office-booking", "demo": {"present": true, "items":
@@ -340,6 +346,35 @@ local test suite, for example) works only when `OIDC_ISSUER` itself starts with 
   data, such as who cancelled a booking or equipment added to a real resource, are cleared.
 
 See the suite's [integration contract](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/integration.md).
+
+### Notifications and messages in the suite
+
+With single sign-on and `SUITE_URL`, the top bar has a bell next to the link back to the dashboard, and the suite
+administrators' messages (for example about a service break) appear as banners under the top bar.
+
+- **The bell** shows the person's number of unread notifications from every app of the suite and leads to the
+  dashboard's notification panel. Screen readers hear its name and the number in words ("3 unread"), and a new
+  notification is announced politely while the page is open. **Banners** say their severity in words ("Notice",
+  "Warning"), may have a "Read more" link, and *Dismiss* hides the message here, on the dashboard and in the other
+  apps. Both follow the light and dark theme.
+- **How it loads.** After the page has appeared, the application's server asks the dashboard (`GET
+  /api/suite-bar`) with the person's own access token, waits at most 3 seconds and keeps the answer for a minute; the
+  page asks again every 5 minutes while it is visible. The address is `SUITE_INTERNAL_URL`, or `SUITE_URL` without it.
+  The application's own `GET /suite-bar` (the checked answer, or 204 when there is no bar) and `POST
+  /suite-bar/messages/{id}/dismiss` (with the antiforgery token) serve the same with the session cookie.
+- **Tokens stay on the server.** With single sign-on and `SUITE_URL`, a session keeps the person's access and
+  refresh tokens in the server's memory; the session cookie names them only with a random id. A token that expires
+  within 30 seconds is refreshed first, once per session at a time. Signing out, or a session that ends because the
+  account changed, discards them; a restart of the application forgets them.
+- **Nothing breaks.** When the dashboard is down, slow or answers something unexpected, when the session has no
+  tokens (signed in with a password, or before a restart) or their refresh fails, there is no bell and no banner, only
+  the link back to the dashboard as before. Without `SUITE_URL` or single sign-on the application works alone.
+- **Notifications from Office Booking.** `GET /api/suite/notifications?since=...` (an RFC 3339 time; 30 days back
+  without it, 400 for anything else) tells the dashboard of the person's own bookings that someone else cancelled:
+  an administrator on the booking's page, or by closing a resource or the office for a period (kind
+  `booking_cancelled_by_other`, severity `warning`, id `booking:<id>:cancelled`, at the time of the cancellation,
+  linked to the booking). What the person did themselves is never a notification, and employees and administrators
+  alike hear only of their own bookings. The tokens, roles, errors and languages are as for the summary.
 
 ### Booking from other suite apps
 
@@ -464,9 +499,10 @@ only need to sign in again.
   `Recurrence.cs` expands recurring bookings; `CalendarService.cs` reads calendars and availability.
 - `Calendar/ICalendar.cs` writes RFC 5545 calendar files; `Email/EmailNotifier.cs` sends confirmations in the
   background with [MailKit](https://github.com/jstedfast/MailKit).
-- `Suite/` has single sign-on (OpenID Connect) and the JSP-IT Business Suite summary, feed, agenda, demo data
-  (`Data/DemoData.cs` adds and removes the demo data), export and import (`Data/SuiteExportData.cs`) and the
-  booking endpoints (`Suite/SuiteBookings.cs`).
+- `Suite/` has single sign-on (OpenID Connect) and the JSP-IT Business Suite summary, feed, agenda, notifications,
+  demo data (`Data/DemoData.cs` adds and removes the demo data), export and import (`Data/SuiteExportData.cs`), the
+  booking endpoints (`Suite/SuiteBookings.cs`) and the suite bar (`Suite/SuiteBar.cs` with the token store
+  `Suite/SuiteTokens.cs`, shown by `Components/Layout/SuiteBar.razor`).
 - Texts are in `Localization/fi.json` and `en.json`; a test checks that both languages have the same keys.
 
 ## Development
