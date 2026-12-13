@@ -6,6 +6,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-13
+
+A bug fix for signing out with single sign-on.
+
+### Fixed
+
+- After a change of language, signing out did not end the session at the single sign-on provider: the new session
+  cookie of the language change lost the ID token, so the provider was not given an `id_token_hint` and the person
+  stayed signed in to the suite. The language change now keeps the session's ID token, like its other tokens.
+
 ## [0.7.0] - 2026-12-13
 
 The JSP-IT Business Suite's bell and the suite administrators' messages in the top bar, and a notification to the
@@ -222,7 +232,8 @@ First release.
   release packages for Linux, Windows and macOS.
 - Sample data with ten resources, five users and bookings around the current week.
 
-[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/JSP-IT/office-booking/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/JSP-IT/office-booking/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JSP-IT/office-booking/compare/v0.5.3...v0.6.0
 [0.5.3]: https://github.com/JSP-IT/office-booking/compare/v0.5.2...v0.5.3

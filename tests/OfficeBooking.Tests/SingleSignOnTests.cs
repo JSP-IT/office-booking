@@ -686,6 +686,36 @@ public sealed partial class SingleSignOnTests(SsoOnlyFixture fixture) : IClassFi
     }
 
     [Fact]
+    public async Task Signing_out_after_a_language_change_still_ends_the_session_at_the_provider()
+    {
+        // Regression: the language change gave a new session cookie without the ID token, so signing out afterwards
+        // went to the provider without id_token_hint and the provider session stayed open.
+        var (client, _) = await SignInAsync(app, provider, FakeOidcProvider.Person("sub-kieli", "kieli@example.com", "employee"));
+        var page = await client.GetStringAsync(new Uri("/bookings", UriKind.Relative));
+        using (var language = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = Antiforgery().Match(page).Groups[1].Value,
+            ["language"] = "fi",
+            ["returnUrl"] = "/bookings",
+        }))
+        {
+            var changed = await client.PostAsync(new Uri("/language", UriKind.Relative), language);
+            Assert.Equal(HttpStatusCode.Redirect, changed.StatusCode);
+            Assert.Contains(changed.Headers.GetValues("Set-Cookie"), c => c.StartsWith("ob.auth=", StringComparison.Ordinal));
+        }
+
+        var finnish = await client.GetStringAsync(new Uri("/bookings", UriKind.Relative));
+        Assert.Contains("<html lang=\"fi\"", finnish, StringComparison.Ordinal);
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Antiforgery().Match(finnish).Groups[1].Value });
+        var signedOut = await client.PostAsync(new Uri("/logout", UriKind.Relative), form);
+        Assert.Equal(HttpStatusCode.Redirect, signedOut.StatusCode);
+        var location = signedOut.Headers.Location!;
+        Assert.StartsWith(FakeOidcProvider.EndSessionEndpoint + "?", location.AbsoluteUri, StringComparison.Ordinal);
+        Assert.Equal(3, QueryHelpers.ParseQuery(location.Query)["id_token_hint"].ToString().Split('.').Length);
+        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync(new Uri("/bookings", UriKind.Relative))).StatusCode);
+    }
+
+    [Fact]
     public async Task The_summary_requires_a_valid_access_token_for_this_app()
     {
         var missing = await SummaryAsync(null);

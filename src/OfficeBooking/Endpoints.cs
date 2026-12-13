@@ -56,9 +56,11 @@ public static class Endpoints
                 {
                     user.Locale = language;
                     await db.SaveChangesAsync();
-                    // The same session in the new language: it keeps its tokens for the suite bar.
+                    // The same session in the new language: it keeps its tokens for the suite bar and the ID token
+                    // stored in its properties, so that signing out still ends the session at the provider.
+                    var current = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                     await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
-                        SuiteTokenStore.KeepSession(context.User, AccountService.Principal(user)));
+                        SuiteTokenStore.KeepSession(context.User, AccountService.Principal(user)), current.Properties);
                 }
             }
             return Results.LocalRedirect(IsLocal(returnUrl) ? returnUrl : "/");
