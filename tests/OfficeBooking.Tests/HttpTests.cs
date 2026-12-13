@@ -25,8 +25,25 @@ public class AppFactory : WebApplicationFactory<Program>
     /// <summary>A fake single sign-on provider that answers the app's back-channel requests in memory.</summary>
     public FakeOidcProvider? Provider { get; init; }
 
+    /// <summary>A fake suite dashboard, reached through the app's HTTP client for the suite.</summary>
+    public HttpMessageHandler? Dashboard { get; init; }
+
+    /// <summary>The app's clock, to let answers and tokens expire.</summary>
+    public TimeProvider? Clock { get; init; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.ConfigureTestServices(services =>
+        {
+            if (Dashboard is { } dashboard)
+            {
+                services.AddHttpClient(SuiteBarClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => dashboard);
+            }
+            if (Clock is { } clock)
+            {
+                services.AddSingleton(clock);
+            }
+        });
         builder.UseEnvironment("Production");
         builder.UseSetting("Database:Provider", "sqlite");
         builder.UseSetting("ConnectionStrings:Default", $"Data Source={path};Pooling=False");

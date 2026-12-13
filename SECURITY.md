@@ -13,8 +13,8 @@ We aim to acknowledge reports within 5 business days and will agree on a fix and
 
 | Version | Supported |
 | --- | --- |
-| 0.5.x | Yes |
-| < 0.5 | No |
+| 0.7.x | Yes |
+| < 0.7 | No |
 
 ## Scope
 
@@ -36,6 +36,11 @@ exports, emails, error messages or logs), and denial of service through a single
   tokens are checked for their signature, issuer, audience, expiry and nonce before anyone is linked or created;
   the suite summary endpoint accepts only signed access tokens whose audience includes the application's client.
   With single sign-on only (`AUTH_LOCAL_LOGIN=false`) there is no password sign-in and no setup page.
+- **Suite bar tokens:** with single sign-on and `SUITE_URL`, a session's access and refresh tokens are kept in the
+  server's memory only, never in the cookie, the browser or the logs; the cookie holds a random id for them. They are
+  sent only to the suite dashboard's configured address, without following redirects, refreshed before they expire
+  and discarded at sign-out or when the session ends. The dashboard's answer is checked and its texts are always
+  shown escaped; only `http` and `https` links are shown.
 - **Suite export and import:** only the `admin` role (from a signed access token) can export all the data or import
   it. The export holds the organisation's bookings and the users' email addresses, names, active state, language and
   email setting, never passwords, security stamps, calendar feed tokens or single sign-on subjects. An import goes

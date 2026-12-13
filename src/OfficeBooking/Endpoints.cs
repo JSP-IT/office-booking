@@ -20,11 +20,13 @@ public static class Endpoints
 
     public static void Map(WebApplication app)
     {
-        app.MapPost("/logout", async (HttpContext context, IAntiforgery antiforgery, SuiteSettings suite) =>
+        app.MapPost("/logout", async (HttpContext context, IAntiforgery antiforgery, SuiteSettings suite, SuiteTokenStore tokens) =>
         {
             await antiforgery.ValidateRequestAsync(context);
             // A session from single sign-on also ends at the provider, which then sends the browser back here.
             var idToken = await SingleSignOn.SessionIdTokenAsync(context);
+            // The session's tokens for the suite bar are discarded with it.
+            tokens.Remove(context.User);
             await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             // The sign-in page shows a notice for it, also when the provider sends the browser to the start page.
             SingleSignOn.RememberSignOut(context);
@@ -54,7 +56,9 @@ public static class Endpoints
                 {
                     user.Locale = language;
                     await db.SaveChangesAsync();
-                    await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, AccountService.Principal(user));
+                    // The same session in the new language: it keeps its tokens for the suite bar.
+                    await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
+                        SuiteTokenStore.KeepSession(context.User, AccountService.Principal(user)));
                 }
             }
             return Results.LocalRedirect(IsLocal(returnUrl) ? returnUrl : "/");

@@ -130,8 +130,10 @@ public static class SuiteFeed
     }
 
     /// <summary>"Spruce, 22 Mar 2027 09:00 · cancelled by Helen": the resource, the booking's start and who cancelled it.</summary>
-    private static string CancelledDetail(Booking booking, OfficeClock clock, string language)
+    public static string CancelledDetail(Booking booking, OfficeClock clock, string language)
     {
+        ArgumentNullException.ThrowIfNull(booking);
+        ArgumentNullException.ThrowIfNull(clock);
         var local = clock.ToLocal(booking.StartUtc);
         var date = DateOnly.FromDateTime(local).ToString(Text.Normalize(language) == "fi" ? "d.M.yyyy" : "d MMM yyyy", Text.Culture(language));
         var when = Formats.Time(local);

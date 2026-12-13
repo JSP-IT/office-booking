@@ -6,6 +6,39 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-13
+
+The JSP-IT Business Suite's bell and the suite administrators' messages in the top bar, and a notification to the
+dashboard when someone else cancels your booking.
+
+### Added
+
+- Notifications endpoint of the suite (integration contract 1): `GET /api/suite/notifications?since=...` answers the
+  dashboard's bell and notification panel with the person's own bookings that someone else cancelled, such as an
+  administrator on the booking's page or by closing a resource for a period (kind `booking_cancelled_by_other`, id
+  `booking:<id>:cancelled`, at the time of the cancellation), newest first, at most 100, in Finnish or English.
+  `since` is an RFC 3339 time (30 days back without it); anything else gives 400. Tokens, roles and errors are as for
+  the summary.
+- The suite bar: with single sign-on and `SUITE_URL`, a bell next to the link back to the dashboard shows the
+  person's number of unread notifications in the suite and leads to the dashboard's notification panel, and the
+  suite administrators' messages appear as banners under the top bar, with the severity in words, a "Read more" link
+  and *Dismiss*. Both are accessible (the number in words for screen readers, a polite announcement when it grows,
+  focus back to the page after dismissing) and follow the light and dark theme.
+- The application's server calls the dashboard (`GET /api/suite-bar` and the dismissal) with the person's own
+  access token, waits at most 3 seconds and keeps the answer for a minute; the page refreshes it every 5 minutes
+  while it is visible. Its own `GET /suite-bar` and `POST /suite-bar/messages/{id}/dismiss` (with the antiforgery
+  token) answer the same with the session cookie. The answer is checked: anything unexpected, a dashboard that is down
+  or slow, or a session without tokens gives no bell and no banner, and the page works as before.
+- A new optional setting `SUITE_INTERNAL_URL`: the dashboard's address for these calls (for example
+  `http://portal:8080` in the suite's container network); `SUITE_URL` without it.
+
+### Changed
+
+- With single sign-on and `SUITE_URL`, a session keeps the person's access and refresh tokens in the server's
+  memory (never in the browser or the logs); the session cookie names them only with a random id. A token that
+  expires within 30 seconds is refreshed first, once per session at a time; signing out, or a session that ends
+  because the account changed, discards them. A change of language or password keeps them.
+
 ## [0.6.0] - 2026-12-12
 
 Other JSP-IT Business Suite apps book rooms and desks for the signed-in person.
@@ -189,7 +222,8 @@ First release.
   release packages for Linux, Windows and macOS.
 - Sample data with ten resources, five users and bookings around the current week.
 
-[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/JSP-IT/office-booking/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JSP-IT/office-booking/compare/v0.5.3...v0.6.0
 [0.5.3]: https://github.com/JSP-IT/office-booking/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/JSP-IT/office-booking/compare/v0.5.1...v0.5.2

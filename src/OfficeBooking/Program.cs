@@ -38,6 +38,11 @@ builder.Services.AddSingleton<AdminService>();
 builder.Services.AddSingleton<AccountService>();
 builder.Services.AddSingleton<Text>();
 builder.Services.AddSingleton(suite);
+builder.Services.AddSingleton<SuiteTokenStore>();
+builder.Services.AddSingleton<SuiteBarClient>();
+// Calls to the suite dashboard's suite bar: no redirects (they would carry the person's token elsewhere) and no cookies.
+builder.Services.AddHttpClient(SuiteBarClient.HttpClientName, c => c.Timeout = SuiteBarClient.Timeout)
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddHostedService<RetentionService>();
 
 builder.Services.Configure<EmailOptions>(config.GetSection("Email"));
@@ -70,6 +75,8 @@ var authentication = builder.Services.AddAuthentication(CookieAuthenticationDefa
             var accounts = context.HttpContext.RequestServices.GetRequiredService<AccountService>();
             if (context.Principal is null || await accounts.ValidateAsync(context.Principal, context.HttpContext.RequestAborted) is null)
             {
+                // The session ends, and with it the tokens it kept for the suite bar.
+                context.HttpContext.RequestServices.GetRequiredService<SuiteTokenStore>().Remove(context.Principal);
                 context.RejectPrincipal();
                 await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             }

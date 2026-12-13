@@ -1,0 +1,31 @@
+@* The administrators' messages of the suite bar as banners under the top bar: the severity in words, the text as plain
+   text, "Read more" when there is a link, and a button that dismisses the message. *@
+@if (Messages.Count > 0)
+{
+    <section class="suite-messages" aria-label="@T["suite.bar.messages"]">
+        @foreach (var message in Messages)
+        {
+            var warning = message.Severity == "warning";
+            <div @key="message.Id" class="alert suite-message @(warning ? "alert-warn" : "alert-info")">
+                <p>
+                    <strong>@(warning ? T["suite.bar.warning"] : T["suite.bar.notice"]):</strong>
+                    @message.Text
+                    @if (message.Link is not null)
+                    {
+                        <a href="@message.Link">@T["suite.bar.read_more"]</a>
+                    }
+                </p>
+                <button type="button" class="btn btn-sm btn-secondary" @onclick="() => OnDismiss.InvokeAsync(message.Id)">@T["suite.bar.dismiss"]</button>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<SuiteBarMessage> Messages { get; set; } = [];
+
+    /// <summary>Called with the message's id when its Dismiss button is pressed.</summary>
+    [Parameter]
+    public EventCallback<long> OnDismiss { get; set; }
+}

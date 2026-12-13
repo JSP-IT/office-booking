@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -21,7 +22,7 @@ public static partial class SingleSignOn
     /// <summary>The OpenID Connect sign-in scheme.</summary>
     public const string Scheme = "oidc";
 
-    /// <summary>The bearer scheme for the provider's access tokens, used only by the suite endpoints (summary, feed, agenda and demo data).</summary>
+    /// <summary>The bearer scheme for the provider's access tokens, used only by the suite endpoints (summary, feed, agenda, notifications, demo data and so on).</summary>
     public const string BearerScheme = "suite-bearer";
 
     public const string LoginPath = "/auth/oidc/login";
@@ -34,6 +35,9 @@ public static partial class SingleSignOn
     public const string SignedOutCookie = "ob.signed_out";
 
     private const string IdTokenName = "id_token";
+
+    /// <summary>The access and refresh tokens of a sign-in, kept in the request until the person is linked.</summary>
+    private const string PendingTokensKey = "ob:suite-tokens";
 
     public static AuthenticationBuilder AddSingleSignOn(this AuthenticationBuilder builder, SuiteSettings suite, bool secureCookies)
     {
@@ -61,6 +65,8 @@ public static partial class SingleSignOn
             o.Scope.Add("email");
             o.CallbackPath = CallbackPath;
             o.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+            // Not in the cookie: the access and refresh tokens, which the suite bar needs to call the dashboard as the
+            // person, stay on the server (see SuiteTokenStore).
             o.SaveTokens = false;
             o.GetClaimsFromUserInfoEndpoint = false;
             o.MapInboundClaims = false;
@@ -86,7 +92,7 @@ public static partial class SingleSignOn
                     context.ProtocolMessage.RedirectUri = suite.RedirectUri;
                     return Task.CompletedTask;
                 },
-                OnTokenValidated = KeepIdToken,
+                OnTokenValidated = KeepTokens,
                 OnTicketReceived = TicketReceivedAsync,
                 OnRemoteFailure = RemoteFailureAsync,
             };
@@ -137,6 +143,8 @@ public static partial class SingleSignOn
         app.MapSuiteDemo();
         app.MapSuiteExport();
         app.MapSuiteBookings();
+        app.MapSuiteNotifications();
+        app.MapSuiteBar();
     }
 
     /// <summary>
@@ -301,14 +309,23 @@ public static partial class SingleSignOn
         return false;
     }
 
-    /// <summary>Keeps the ID token with the session, for signing out at the provider.</summary>
-    private static Task KeepIdToken(TokenValidatedContext context)
+    /// <summary>
+    /// Keeps the ID token with the session, for signing out at the provider. The access and refresh tokens wait in the
+    /// request until the response has passed every check and the person is linked (<see cref="TicketReceivedAsync"/>).
+    /// </summary>
+    private static Task KeepTokens(TokenValidatedContext context)
     {
         var idToken = context.TokenEndpointResponse?.IdToken ?? context.ProtocolMessage?.IdToken;
         if (!string.IsNullOrEmpty(idToken))
         {
             context.Properties ??= new AuthenticationProperties();
             context.Properties.StoreTokens([new AuthenticationToken { Name = IdTokenName, Value = idToken }]);
+        }
+
+        var now = context.HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+        if (SuiteTokenSet.FromResponse(context.TokenEndpointResponse, now) is { } tokens)
+        {
+            context.HttpContext.Items[PendingTokensKey] = tokens;
         }
         return Task.CompletedTask;
     }
@@ -344,6 +361,15 @@ public static partial class SingleSignOn
         context.Principal = AccountService.Principal(user);
         context.Properties ??= new AuthenticationProperties();
         context.Properties.IsPersistent = false;
+
+        // The session that this sign-in replaces no longer needs its tokens. With the suite bar the new session keeps its
+        // access and refresh tokens on the server; the cookie only names them with a random id.
+        var tokens = http.RequestServices.GetRequiredService<SuiteTokenStore>();
+        tokens.RemoveCookieSession(http);
+        if (suite.KeepsTokens && http.Items[PendingTokensKey] is SuiteTokenSet pending)
+        {
+            ((ClaimsIdentity)context.Principal.Identity!).AddClaim(new Claim(SuiteTokenStore.SessionClaim, tokens.Add(user.Id, pending)));
+        }
     }
 
     private static async Task RemoteFailureAsync(RemoteFailureContext context)
