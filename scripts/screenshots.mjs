@@ -2,21 +2,36 @@
 //   npm install --no-save playwright-core
 //   node scripts/screenshots.mjs <English base URL> [Finnish base URL]
 // The sample data is written in the default language of the instance, so the English and Finnish screenshots come
-// from separate instances (App__DefaultLanguage=en and fi). Uses the locally installed Microsoft Edge (set
-// BROWSER_CHANNEL=chrome for Google Chrome). The views show next week, which the sample data fills.
+// from separate instances (App__DefaultLanguage=en and fi). The English set goes to docs/screenshots/. With a Finnish
+// base URL, the same views with the same sample data are also taken in Finnish into docs/screenshots/fi/ (same file
+// names), plus docs/screenshots/calendar-day-fi.png for the README. Uses the locally installed Microsoft Edge (set
+// BROWSER_CHANNEL=chrome for Google Chrome). The views show next week, which the sample data fills. If the instances
+// run with another date than this computer (for example to retake a set for the same week), set SCREENSHOT_DATE to
+// their date (YYYY-MM-DD).
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const [enBase = 'http://localhost:8080', fiBase] = process.argv.slice(2);
-const out = fileURLToPath(new URL('../docs/screenshots/', import.meta.url));
-await mkdir(out, { recursive: true });
+const root = fileURLToPath(new URL('../docs/screenshots/', import.meta.url));
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const today = new Date();
+const today = process.env.SCREENSHOT_DATE ? new Date(`${process.env.SCREENSHOT_DATE}T12:00:00`) : new Date();
 const nextMonday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + ((8 - today.getDay()) % 7 || 7));
 const day = (offset) => iso(new Date(nextMonday.getFullYear(), nextMonday.getMonth(), nextMonday.getDate() + offset));
 const [monday, tuesday, wednesday, thursday] = [day(0), day(1), day(2), day(3)];
+
+// The texts the script types or clicks, per language.
+const languages = {
+  en: {
+    locale: 'en-GB', out: root,
+    title: 'Sprint planning', weekly: 'Weekly', reason: 'Office move', check: 'Show affected bookings',
+  },
+  fi: {
+    locale: 'fi-FI', out: `${root}fi/`,
+    title: 'Sprinttisuunnittelu', weekly: 'Viikoittain', reason: 'Toimiston muutto', check: 'Näytä päällekkäiset varaukset',
+  },
+};
 
 // Date inputs follow the browser's own language, so each language gets its own browser.
 const browsers = {};
@@ -47,62 +62,65 @@ async function open({ page, base }, path, height) {
   await page.waitForTimeout(1200);
 }
 
-async function save({ page }, name, options = {}) {
+async function save({ page }, path, options = {}) {
   await page.waitForTimeout(500);
-  await page.screenshot({ path: `${out}${name}`, fullPage: options.fullPage ?? false });
-  console.log('saved', name);
+  await page.screenshot({ path, fullPage: options.fullPage ?? false });
+  console.log('saved', path.slice(root.length));
 }
 
-const employee = await session(enBase, 'employee@example.com');
-await open(employee, '/', 1000);
-await employee.page.fill('#f-date', tuesday);
-await employee.page.waitForTimeout(800);
-await employee.page.selectOption('#f-start', String(13 * 60));
-await employee.page.waitForTimeout(800);
-await employee.page.fill('#f-people', '4');
-await employee.page.click('h1');
-await save(employee, 'find.png');
+async function capture(base, lang) {
+  const { locale, out, ...t } = languages[lang];
+  await mkdir(out, { recursive: true });
 
-await open(employee, `/calendar?view=day&date=${thursday}`, 1000);
-await save(employee, 'calendar-day.png');
-await open(employee, `/calendar?view=week&resource=1&date=${monday}`, 1000);
-await save(employee, 'calendar-week.png');
-await open(employee, `/calendar?view=month&date=${monday}`, 1000);
-await save(employee, 'calendar-month.png');
-await open(employee, '/bookings', 900);
-await save(employee, 'my-bookings.png');
+  const employee = await session(base, 'employee@example.com', desktop, locale);
+  await open(employee, '/', 1000);
+  await employee.page.fill('#f-date', tuesday);
+  await employee.page.waitForTimeout(800);
+  await employee.page.selectOption('#f-start', String(13 * 60));
+  await employee.page.waitForTimeout(800);
+  await employee.page.fill('#f-people', '4');
+  await employee.page.click('h1');
+  await save(employee, `${out}find.png`);
 
-// A recurring booking: click a free slot in the week view of Pine and choose weekly repetition.
-await open(employee, `/calendar?view=week&resource=2&date=${monday}`, 1000);
-await employee.page.click(`button.cal-slot[aria-label$="10:00"] >> nth=2`);
-await employee.page.waitForSelector('#b-title');
-await employee.page.fill('#b-title', 'Sprint planning');
-await employee.page.click('button[aria-pressed]:has-text("Weekly")');
-await employee.page.waitForTimeout(1000);
-await save(employee, 'booking-recurring.png');
+  await open(employee, `/calendar?view=day&date=${thursday}`, 1000);
+  await save(employee, `${out}calendar-day.png`);
+  if (lang === 'fi') await save(employee, `${root}calendar-day-fi.png`);
+  await open(employee, `/calendar?view=week&resource=1&date=${monday}`, 1000);
+  await save(employee, `${out}calendar-week.png`);
+  await open(employee, `/calendar?view=month&date=${monday}`, 1000);
+  await save(employee, `${out}calendar-month.png`);
+  await open(employee, '/bookings', 900);
+  await save(employee, `${out}my-bookings.png`);
 
-const admin = await session(enBase, 'admin@example.com');
-await open(admin, '/admin/resources', 1000);
-await save(admin, 'admin-resources.png');
-await open(admin, '/admin/schedule', 900);
-await admin.page.fill('#p-reason', 'Office move');
-await admin.page.fill('#p-start-date', wednesday);
-await admin.page.waitForTimeout(500);
-await admin.page.fill('#p-end-date', wednesday);
-await admin.page.waitForTimeout(500);
-await admin.page.click('button:has-text("Show affected bookings")');
-await admin.page.waitForSelector('.alert-warn');
-await save(admin, 'admin-schedule.png', { fullPage: true });
+  // A recurring booking: click a free slot in the week view of Pine and choose weekly repetition.
+  await open(employee, `/calendar?view=week&resource=2&date=${monday}`, 1000);
+  await employee.page.click(`button.cal-slot[aria-label$="10:00"] >> nth=2`);
+  await employee.page.waitForSelector('#b-title');
+  await employee.page.fill('#b-title', t.title);
+  await employee.page.click(`button[aria-pressed]:has-text("${t.weekly}")`);
+  await employee.page.waitForTimeout(1000);
+  await save(employee, `${out}booking-recurring.png`);
 
-const mobile = await session(enBase, 'employee@example.com', phone);
-await open(mobile, '/');
-await save(mobile, 'mobile-find.png');
+  const admin = await session(base, 'admin@example.com', desktop, locale);
+  await open(admin, '/admin/resources', 1000);
+  await save(admin, `${out}admin-resources.png`);
+  await open(admin, '/admin/schedule', 900);
+  await admin.page.fill('#p-reason', t.reason);
+  await admin.page.fill('#p-start-date', wednesday);
+  await admin.page.waitForTimeout(500);
+  await admin.page.fill('#p-end-date', wednesday);
+  await admin.page.waitForTimeout(500);
+  await admin.page.click(`button:has-text("${t.check}")`);
+  await admin.page.waitForSelector('.alert-warn');
+  await save(admin, `${out}admin-schedule.png`, { fullPage: true });
 
-if (fiBase) {
-  const fi = await session(fiBase, 'employee@example.com', desktop, 'fi-FI');
-  await open(fi, `/calendar?view=day&date=${thursday}`, 1000);
-  await save(fi, 'calendar-day-fi.png');
+  const mobile = await session(base, 'employee@example.com', phone, locale);
+  await open(mobile, '/');
+  await save(mobile, `${out}mobile-find.png`);
 }
+
+await capture(enBase, 'en');
+if (fiBase) await capture(fiBase, 'fi');
 
 for (const b of Object.values(browsers)) await b.close();
 if (problems.length) {
