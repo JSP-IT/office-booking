@@ -6,7 +6,7 @@
 ![.NET 10](https://img.shields.io/badge/.NET-10-512bd4)
 ![Blazor](https://img.shields.io/badge/Blazor-Server-512bd4)
 
-> **Part of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite)**: nine JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. Office Booking also works on its own, as described below.
+> **Part of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite)**: JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. Office Booking also works on its own, as described below.
 
 A self-hosted **booking system for meeting rooms, desks and shared resources** (a company car, a projector, a
 parking space) for small and medium-sized businesses. Employees **find a free space** for a time and a number of
