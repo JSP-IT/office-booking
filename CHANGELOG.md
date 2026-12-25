@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-25
+
 ### Security
 
 - A sign-in link whose return address had a tab after the first slash could send the person to another site after signing in, because browsers leave the tab out. Return addresses with control characters now lead to the start page.
@@ -236,7 +238,8 @@ First release.
   release packages for Linux, Windows and macOS.
 - Sample data with ten resources, five users and bookings around the current week.
 
-[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/JSP-IT/office-booking/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/JSP-IT/office-booking/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/JSP-IT/office-booking/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JSP-IT/office-booking/compare/v0.5.3...v0.6.0
