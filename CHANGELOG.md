@@ -34,6 +34,8 @@ All notable changes to this project are documented in this file. The format is b
   service too.
 - The opening hours page and your account page fit the screen of a phone and no longer scroll sideways. On a phone the
   opening hours of a day take two lines.
+- On a phone the choices **Desks** and **Shared resources** of *Find a space* were cut away and could not be pressed, and
+  the date was on top of the start time.
 
 ## [0.7.3] - 2026-12-26
 
