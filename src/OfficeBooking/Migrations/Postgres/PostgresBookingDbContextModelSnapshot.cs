@@ -160,6 +160,37 @@ namespace OfficeBooking.Migrations.Postgres
                     b.ToTable("BookingSeries");
                 });
 
+            modelBuilder.Entity("OfficeBooking.Domain.EndedSession", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<long>("ExpiresAt")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("IssuedAt")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("SessionId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("Subject");
+
+                    b.ToTable("EndedSessions");
+                });
+
             modelBuilder.Entity("OfficeBooking.Domain.EquipmentItem", b =>
                 {
                     b.Property<int>("Id")

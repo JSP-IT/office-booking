@@ -427,6 +427,13 @@ local test suite, for example) works only when `OIDC_ISSUER` itself starts with 
   went to the provider within the last minute.
 - **Signing out** also ends the session at the provider, which returns to the application: its sign-in page says
   that you have signed out.
+- **Signing out elsewhere** ends the application's session too: OpenID Connect Back-Channel Logout. Set the client's
+  back-channel logout URL at the provider to `/auth/oidc/backchannel-logout` at an address of the application that the
+  provider reaches, for example `http://booking:8080/auth/oidc/backchannel-logout`, and have the session id (`sid`) sent
+  with it. When the person signs out, or an administrator ends their session at the provider, the application refuses the
+  cookies of that session at once, and a page that is open ends within a minute. Other browsers and password sessions go
+  on. The application remembers an ended session for at least 30 days and at least as long as its cookies live. If it does not answer
+  when the provider calls, its session lasts until it expires. Without single sign-on the address answers 404.
 - **Suite summary.** `GET /api/suite/summary` answers the suite dashboard with the person's own bookings today and
   in the next 7 days (linked to *My bookings*) and the number of resources free right now (linked to *Find a
   space*). It accepts only the provider's access tokens whose audience includes the application's client.
@@ -583,7 +590,8 @@ from another suite app that app, the title and address of the item there and the
   failed sign-ins the account is locked for 15 minutes; sign-in and setup are rate limited per IP address.
 - Sessions use an encrypted `HttpOnly`, `SameSite=Strict` cookie (`SameSite=Lax` with single sign-on, because the
   session starts on the provider's cross-site redirect back to the application). Changing the password, the role or
-  deactivating an account ends its other sessions within a minute, also in open browser tabs.
+  deactivating an account ends its other sessions within a minute, also in open browser tabs. Signing out at the single
+  sign-on provider ends the sessions that came from there in the same way.
 - Single sign-on uses the authorization code flow with PKCE, `state` and `nonce`; ID tokens are checked for their
   signature, issuer, audience, expiry and nonce before anyone is linked or created. The summary endpoint accepts
   only signed access tokens for the application's client.

@@ -151,6 +151,35 @@ namespace OfficeBooking.Migrations.Sqlite
                     b.ToTable("BookingSeries");
                 });
 
+            modelBuilder.Entity("OfficeBooking.Domain.EndedSession", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("ExpiresAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("IssuedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SessionId")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("Subject");
+
+                    b.ToTable("EndedSessions");
+                });
+
             modelBuilder.Entity("OfficeBooking.Domain.EquipmentItem", b =>
                 {
                     b.Property<int>("Id")

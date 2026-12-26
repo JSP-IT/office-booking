@@ -51,6 +51,10 @@ exports, emails, error messages or logs), and denial of service through a single
   redirect back to the application; Lax still keeps it out of cross-site form posts.
   Every request and every open interactive page re-checks the account's security stamp, so changing the password or
   role, or deactivating the account, ends the other sessions.
+  Signing out at the single sign-on provider ends the sessions that came from there (OpenID Connect Back-Channel Logout).
+  `POST /auth/oidc/backchannel-logout` needs no cookie, because the provider's signed logout token is the authorization:
+  its signature, issuer, audience, times and event are checked, and an ID token or an access token is refused. The body
+  is limited to 64 KB, and a token with an unknown key cannot make the application fetch the provider's keys repeatedly.
 - **Authorization:** checked on the server for every action. Employees can change and cancel only their own
   bookings and see the details of only their own bookings. Administration pages and exports require the
   administrator role.
