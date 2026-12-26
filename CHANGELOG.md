@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-26
+
+### Fixed
+
+- When a person opened the dashboard of Business Suite for the very first time, the dashboard could show an error for Office Booking, because several requests
+  tried to add the same new user at once. Now one of them adds the user and the others use it.
+
 ## [0.8.0] - 2026-12-26
 
 ### Security
@@ -288,7 +295,8 @@ First release.
   release packages for Linux, Windows and macOS.
 - Sample data with ten resources, five users and bookings around the current week.
 
-[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/JSP-IT/office-booking/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/JSP-IT/office-booking/compare/v0.7.3...v0.8.0
 [0.7.3]: https://github.com/JSP-IT/office-booking/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/JSP-IT/office-booking/compare/v0.7.1...v0.7.2
