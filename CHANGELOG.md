@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **Isolated mode**: with `ISOLATED_MODE=true` the app opens no outbound connections at all. It wins over the other
+  settings: single sign-on, the suite features and email are off, and people sign in with the app's own passwords. The log names the settings that are
+  ignored, and administrators see a badge on every page and the reason in the settings. If everybody has used single
+  sign-on, the setup page gives an administrator a password with a code from the server's log.
+
 ## [0.7.3] - 2026-12-26
 
 ### Changed
