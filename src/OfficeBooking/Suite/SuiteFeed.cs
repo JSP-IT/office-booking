@@ -19,7 +19,8 @@ public sealed record FeedItem(
     string Title,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Detail,
     string Tone,
-    string Url);
+    string Url,
+    bool Mine);
 
 /// <summary>The answer of <c>GET /api/suite/feed</c> (integration contract 1).</summary>
 public sealed record FeedResponse(int Contract, string App, string Date, IReadOnlyList<FeedItem> Items);
@@ -54,7 +55,7 @@ public static class SuiteFeed
 
     /// <summary>
     /// The person's day, as on the My bookings page: employees and administrators alike get only their own bookings.
-    /// Agenda: the person's active bookings on the day, with the resource as the detail. Activity: the person's bookings
+    /// Agenda: the person's active bookings on the day that have not ended, with the resource as the detail. Activity: the person's bookings
     /// that someone else (an administrator) cancelled during the day, up to now, with who cancelled them.
     /// </summary>
     public static async Task<List<FeedItem>> ItemsAsync(int userId, DateOnly day, OfficeClock clock, IDbContextFactory<BookingDbContext> dbFactory,
@@ -66,7 +67,7 @@ public static class SuiteFeed
         var now = clock.UtcNow;
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var agenda = await AgendaAsync(db, userId, start, end, clock, publicUrl, MaxItems, ct);
+        var agenda = await AgendaAsync(db, userId, start, end, clock, publicUrl, MaxItems, all: true, ct);
         var cancelled = await db.Bookings.AsNoTracking().Include(b => b.Resource).Include(b => b.CancelledBy)
             .Where(b => b.OrganizerId == userId && b.Status == BookingStatus.Cancelled && b.CancelledById != userId
                 && b.CancelledUtc >= start && b.CancelledUtc < end && b.CancelledUtc <= now)
@@ -83,7 +84,8 @@ public static class SuiteFeed
             Limit(Text.Format(language, "suite.feed_cancelled", b.Title), MaxTitle),
             Limit(CancelledDetail(b, clock, language), MaxDetail),
             "warning",
-            BookingUrl(publicUrl, b))));
+            BookingUrl(publicUrl, b),
+            Mine: true)));
 
         return Sorted(agenda.Concat(activity), MaxItems);
     }
@@ -91,15 +93,20 @@ public static class SuiteFeed
     /// <summary>
     /// The person's active bookings that overlap the UTC range [start, end), as timed agenda items with their own start
     /// and end and the resource as the detail, linked to the booking: at most <paramref name="max"/>, the earliest first.
-    /// The feed (one day) and the agenda (a range of days) share them, so a booking has the same id in both.
+    /// With <paramref name="all"/> (<c>scope=all</c>) only the bookings that have not ended, as the My bookings page and
+    /// the summary count them; without it also the ended ones, for calendars. The feed (one day) and the agenda (a range of
+    /// days) share them, so a booking has the same id in both. Every item is the person's own, for administrators too.
     /// </summary>
     public static async Task<List<(DateTime At, FeedItem Item)>> AgendaAsync(BookingDbContext db, int userId, DateTime start, DateTime end,
-        OfficeClock clock, string publicUrl, int max, CancellationToken ct)
+        OfficeClock clock, string publicUrl, int max, bool all, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(clock);
-        var bookings = await db.Bookings.AsNoTracking().Include(b => b.Resource)
-            .Where(b => b.OrganizerId == userId && b.Status == BookingStatus.Active && b.StartUtc < end && b.EndUtc > start)
+        var own = all
+            ? CalendarService.Upcoming(db, userId, clock.UtcNow)
+            : db.Bookings.AsNoTracking().Where(b => b.OrganizerId == userId && b.Status == BookingStatus.Active);
+        var bookings = await own.Include(b => b.Resource)
+            .Where(b => b.StartUtc < end && b.EndUtc > start)
             .OrderBy(b => b.StartUtc).ThenBy(b => b.Id)
             .Take(max)
             .ToListAsync(ct);
@@ -112,7 +119,8 @@ public static class SuiteFeed
             Limit(b.Title, MaxTitle),
             Limit(b.Resource.Name, MaxDetail),
             "neutral",
-            BookingUrl(publicUrl, b))))];
+            BookingUrl(publicUrl, b),
+            Mine: true)))];
     }
 
     /// <summary>

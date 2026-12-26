@@ -87,6 +87,7 @@ public sealed class SuiteFeedItemsTests : IAsyncLifetime
 
         var item = (await FeedAsync(emma, Monday)).Single();
         Assert.Equal(($"booking:{byAdmin.Id}:cancelled", "activity", "warning", false), (item.Id, item.Kind, item.Tone, item.AllDay));
+        Assert.True(item.Mine);
         Assert.Equal("2027-03-22T08:30:00+02:00", item.Time);
         Assert.Null(item.End);
         Assert.Equal("Booking cancelled: Planning", item.Title);
@@ -107,6 +108,7 @@ public sealed class SuiteFeedItemsTests : IAsyncLifetime
     [Fact]
     public async Task At_most_fifty_items_sorted_by_time_with_short_texts()
     {
+        app.Time.Now = StartTime.AddHours(-1);
         await using (var db = await app.Db.CreateDbContextAsync())
         {
             var start = new DateTime(2027, 3, 22, 5, 0, 0, DateTimeKind.Utc);
@@ -239,7 +241,7 @@ public sealed class SuiteFeedTests(SsoOnlyFixture fixture) : IClassFixture<SsoOn
         var own = bookings.Where(b => b.OrganizerId == oliver.Id && b.EndUtc > clock.UtcNow).OrderBy(b => b.StartUtc).First();
         var day = clock.LocalDate(own.StartUtc);
         var (start, end) = clock.DayRange(day);
-        var expected = bookings.Where(b => b.OrganizerId == oliver.Id && b.StartUtc < end && b.EndUtc > start).Select(b => $"booking:{b.Id}").ToHashSet();
+        var expected = bookings.Where(b => b.OrganizerId == oliver.Id && b.StartUtc < end && b.EndUtc > start && b.EndUtc > clock.UtcNow).Select(b => $"booking:{b.Id}").ToHashSet();
         var others = bookings.Where(b => b.OrganizerId != oliver.Id).Select(b => $"booking:{b.Id}").ToHashSet();
         Assert.NotEmpty(others);
 
@@ -257,6 +259,7 @@ public sealed class SuiteFeedTests(SsoOnlyFixture fixture) : IClassFixture<SsoOn
         Assert.Equal(SuiteFeed.Rfc3339(own.StartUtc, clock.Zone), item.GetProperty("time").GetString());
         Assert.Equal(SuiteFeed.Rfc3339(own.EndUtc, clock.Zone), item.GetProperty("end").GetString());
         Assert.False(item.GetProperty("allDay").GetBoolean());
+        Assert.All(items, i => Assert.True(i.GetProperty("mine").GetBoolean()));
         Assert.Equal(own.Title, item.GetProperty("title").GetString());
         Assert.Equal($"{FakeOidcProvider.PublicUrl}/bookings/{own.Id}", item.GetProperty("url").GetString());
         var times = items.Select(i => DateTimeOffset.Parse(i.GetProperty("time").GetString()!, CultureInfo.InvariantCulture)).ToList();

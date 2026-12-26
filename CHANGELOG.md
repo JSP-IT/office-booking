@@ -13,6 +13,11 @@ All notable changes to this project are documented in this file. The format is b
   ignored, and administrators see a badge on every page and the reason in the settings. If everybody has used single
   sign-on, the setup page gives an administrator a password with a code from the server's log.
 
+### Changed
+
+- "Today" on the suite's dashboard shows your bookings that have not ended, the same ones as *My bookings* and the
+  dashboard's number of today's bookings. Before, a booking that was already over stayed in "Today" until the evening.
+
 ## [0.7.3] - 2026-12-26
 
 ### Changed

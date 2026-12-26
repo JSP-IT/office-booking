@@ -35,8 +35,53 @@ public sealed class SuiteAgendaItemsTests : IAsyncLifetime
 
     public ValueTask DisposeAsync() => app.DisposeAsync();
 
-    private Task<List<FeedItem>> AgendaAsync(User user, DateOnly first, DateOnly last, OfficeClock? clock = null) =>
-        SuiteAgenda.ItemsAsync(user.Id, first, last, clock ?? app.Settings.Clock, app.Db, PublicUrl, default);
+    private Task<List<FeedItem>> AgendaAsync(User user, DateOnly first, DateOnly last, OfficeClock? clock = null, bool all = false) =>
+        SuiteAgenda.ItemsAsync(user.Id, first, last, clock ?? app.Settings.Clock, app.Db, PublicUrl, all, default);
+
+    [Theory]
+    [InlineData(UserRole.Employee)]
+    [InlineData(UserRole.Admin)]
+    public async Task The_numbers_and_My_bookings_equal_the_items_of_Today_for_every_role(UserRole role)
+    {
+        var person = await app.UserAsync("Paula", role);
+        var ended = await app.Bookings.CreateAsync(As(person), Request(spruce, Monday, "08:30", "09:00", "Ended by then"));
+        var ongoing = await app.Bookings.CreateAsync(As(person), Request(spruce, Monday, "09:00", "10:00", "Ongoing"));
+        var later = await app.Bookings.CreateAsync(As(person), Request(spruce, Monday, "14:00", "15:00", "Later today"));
+        var cancelled = await app.Bookings.CreateAsync(As(person), Request(birch, Monday, "16:00", "17:00", "Cancelled"));
+        await app.Bookings.CancelAsync(As(person), cancelled.Id);
+        var wednesday = await app.Bookings.CreateAsync(As(person), Request(spruce, Monday.AddDays(2), "09:00", "10:00", "Wednesday"));
+        // Another person's private booking, which the calendar shows only as reserved, is in nobody else's Today.
+        var secret = await app.Bookings.CreateAsync(As(oliver), Request(birch, Monday, "11:00", "12:00", "Salary discussion") with { IsPrivate = true });
+        app.Time.Now = StartTime.AddMinutes(75);
+
+        await AgreeAsync(person, [ongoing.Id, later.Id], [ongoing.Id, later.Id, wednesday.Id]);
+        await AgreeAsync(oliver, [secret.Id], [secret.Id]);
+        await AgreeAsync(emma, [], []);
+
+        // Without the scope, as a calendar subscription asks, the ended booking stays in the calendar.
+        Assert.Equal([$"booking:{ended.Id}", $"booking:{ongoing.Id}", $"booking:{later.Id}"], (await AgendaAsync(person, Monday, Monday)).Select(i => i.Id));
+
+        // On Tuesday nothing of Monday is open any more: a booking that is over does not wait for anybody.
+        app.Time.Now = StartTime.AddDays(1);
+        await AgreeAsync(person, [], [wednesday.Id]);
+    }
+
+    private async Task AgreeAsync(User user, int[] today, int[] week)
+    {
+        var day = app.Settings.Clock.Today;
+        var counts = await SuiteSummary.CountAsync(user.Id, app.Db, app.Settings, app.Calendar, default);
+        // The dashboard's Today asks from 84 days back to 7 days ahead.
+        var items = await AgendaAsync(user, day.AddDays(-84), day.AddDays(7), all: true);
+        Assert.Equal(week.Select(id => $"booking:{id}"), items.Select(i => i.Id));
+        Assert.All(items, i => Assert.Equal(("neutral", true), (i.Tone, i.Mine)));
+        Assert.Equal((await app.Calendar.MyBookingsAsync(As(user), upcoming: true)).Select(b => $"booking:{b.Id}"), items.Select(i => i.Id));
+        Assert.Equal((today.Length, week.Length), (counts.BookingsToday, counts.Upcoming7Days));
+        Assert.Equal(counts.BookingsToday, (await AgendaAsync(user, day, day, all: true)).Count);
+
+        var feed = await SuiteFeed.ItemsAsync(user.Id, day, app.Settings.Clock, app.Db, "en", PublicUrl, default);
+        Assert.Equal(today.Select(id => $"booking:{id}"), feed.Where(i => i.Kind == "agenda").Select(i => i.Id));
+        Assert.All(feed, i => Assert.True(i.Mine));
+    }
 
     [Fact]
     public async Task The_agenda_has_the_persons_bookings_of_the_range_with_the_ids_of_the_feed()
@@ -226,12 +271,24 @@ public sealed class SuiteAgendaTests(SsoOnlyFixture fixture) : IClassFixture<Sso
         Assert.All(items, i => Assert.Equal("agenda", i.GetProperty("kind").GetString()));
 
         // The feed of a day with bookings has the same items.
-        var day = clock.LocalDate(expected[0].StartUtc);
+        var day = clock.LocalDate(expected.First(b => b.EndUtc > clock.UtcNow.AddMinutes(1)).StartUtc);
         var feed = await (await GetAsync($"{SuiteFeed.Path}?date={text(day)}&tz=Europe/Helsinki", token)).Content.ReadFromJsonAsync<JsonElement>();
         var agendaById = items.ToDictionary(i => i.GetProperty("id").GetString()!, i => i.GetRawText());
         var feedAgenda = feed.GetProperty("items").EnumerateArray().Where(i => i.GetProperty("kind").GetString() == "agenda").ToList();
         Assert.NotEmpty(feedAgenda);
         Assert.All(feedAgenda, i => Assert.Equal(agendaById[i.GetProperty("id").GetString()!], i.GetRawText()));
+
+        // With scope=all what the My bookings page lists, each marked as the person's own; an unknown scope is ignored.
+        var range = $"{SuiteAgenda.Path}?from={text(from)}&to={text(to)}&tz=Europe/Helsinki";
+        var before = clock.UtcNow;
+        var all = await (await GetAsync(range + "&scope=all", token)).Content.ReadFromJsonAsync<JsonElement>();
+        var after = clock.UtcNow;
+        var upcoming = all.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()!).ToHashSet();
+        Assert.Subset(expected.Where(b => b.EndUtc > before).Select(b => $"booking:{b.Id}").ToHashSet(), upcoming);
+        Assert.Superset(expected.Where(b => b.EndUtc > after).Select(b => $"booking:{b.Id}").ToHashSet(), upcoming);
+        Assert.All(all.GetProperty("items").EnumerateArray(), i => Assert.True(i.GetProperty("mine").GetBoolean()));
+        var unknown = await (await GetAsync(range + "&scope=team", token)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(body.GetProperty("items").GetRawText(), unknown.GetProperty("items").GetRawText());
 
         // A range of 92 days is allowed; an administrator gets only their own bookings.
         var admin = await (await GetAsync($"{SuiteAgenda.Path}?from={text(from)}&to={text(from.AddDays(91))}", Token("agenda-admin", "agenda.admin@example.com", "admin")))

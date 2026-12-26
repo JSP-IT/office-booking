@@ -431,16 +431,19 @@ local test suite, for example) works only when `OIDC_ISSUER` itself starts with 
   in the next 7 days (linked to *My bookings*) and the number of resources free right now (linked to *Find a
   space*). It accepts only the provider's access tokens whose audience includes the application's client.
 - **Suite feed.** `GET /api/suite/feed?date=YYYY-MM-DD&tz=Europe/Helsinki` answers the suite dashboard's "Today"
-  feed with the person's own bookings of the day (with their start, end and resource, linked to the booking) and,
-  as activity, the person's bookings that someone else, such as an administrator, cancelled during the day.
-  Employees and administrators alike get only their own bookings, as on *My bookings*. Without `date` and `tz` the
-  day is today in the organisation's time zone (*Settings*). The tokens, roles and errors are as for the summary,
-  and a bad `date` or `tz` gives 400.
+  feed with the person's own bookings of the day that have not ended (with their start, end and resource, linked
+  to the booking) and, as activity, the person's bookings that someone else, such as an administrator, cancelled
+  during the day. Employees and administrators alike get only their own bookings, as on *My bookings*. Without
+  `date` and `tz` the day is today in the organisation's time zone (*Settings*). The tokens, roles and errors are
+  as for the summary, and a bad `date` or `tz` gives 400.
 - **Suite agenda.** `GET /api/suite/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD&tz=Europe/Helsinki` answers with the same
   agenda items as the feed, with the same ids, for every day from `from` to `to`: the person's own active bookings
-  (recurring bookings are stored one occurrence at a time), at most 500, sorted by their start. `from` and `to` are
-  required and the range can have at most 92 days; `tz` defaults to the organisation's time zone. Anything else
-  gives 400. The tokens, roles and errors are as for the feed.
+  (recurring bookings are stored one occurrence at a time), at most 500, sorted by their start. `from` and `to`
+  are required and the range can have at most 92 days; `tz` defaults to the organisation's time zone. Anything
+  else gives 400. With `scope=all`, as the dashboard's "Today" asks, the agenda leaves out the bookings that have
+  ended: it has the same bookings as the upcoming list of *My bookings* and the numbers of the summary, for
+  employees and administrators alike. An unknown `scope` is ignored. Every item of the feed and the agenda has
+  `mine`, which is always `true`. The tokens, roles and errors are as for the feed.
 - **Suite notifications.** `GET /api/suite/notifications?since=2026-11-12T08:00:00Z` answers the dashboard's bell and
   notification panel with the person's bookings that someone else, such as an administrator, cancelled (kind
   `booking_cancelled_by_other`), newest first, at most 100. See

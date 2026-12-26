@@ -95,7 +95,8 @@ public static class SuiteSummary
 
     /// <summary>
     /// The person's own active bookings that have not ended, today and in the next seven days, and the resources free
-    /// right now. Employees and administrators alike count only their own bookings, as on the My bookings page.
+    /// right now. Employees and administrators alike count only their own bookings, by the rule of the My bookings page and of
+    /// the agenda with <c>scope=all</c> (<see cref="CalendarService.Upcoming"/>).
     /// </summary>
     public static async Task<SummaryCounts> CountAsync(int userId, IDbContextFactory<BookingDbContext> dbFactory, SettingsService settings,
         CalendarService calendar, CancellationToken ct)
@@ -110,7 +111,7 @@ public static class SuiteSummary
         var weekAhead = now.AddDays(7);
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var own = db.Bookings.Where(b => b.OrganizerId == userId && b.Status == BookingStatus.Active && b.EndUtc > now);
+        var own = CalendarService.Upcoming(db, userId, now);
         var bookingsToday = await own.CountAsync(b => b.StartUtc < endOfToday, ct);
         var upcoming = await own.CountAsync(b => b.StartUtc < weekAhead, ct);
 
