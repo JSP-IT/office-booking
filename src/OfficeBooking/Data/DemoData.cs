@@ -139,9 +139,9 @@ public static class DemoData
         var maija = Person("Maija", "Virtanen", UserRole.Admin);
         var juha = Person("Juha", "Nieminen");
         var anna = Person("Anna", "Mäkinen");
-        var mikko = Person("Mikko", "Korhonen");
+        var mikko = Person("Mikko", "Rantanen");
         var laura = Person("Laura", "Hämäläinen");
-        var timo = Person("Timo", "Koskinen");
+        var timo = Person("Timo", "Korhonen");
 
         // Equipment that already exists under the same name is used as it is.
         var equipment = await db.Equipment.ToDictionaryAsync(e => e.Name, StringComparer.Ordinal, ct);
@@ -294,24 +294,24 @@ public static class DemoData
         // Colleagues today.
         Book(saimaa, juha, today, (10 * 60) + 30, 90, "Myyntitiimin palaveri", "Sales team meeting", attendees: 6);
         Book(desks[1], anna, today, 8 * 60, 480, "Toimistopäivä", "Office day");
-        Book(desks[2], mikko, today, 9 * 60, 480, "Toimistopäivä", "Office day");
+        Book(desks[2], timo, today, 9 * 60, 480, "Toimistopäivä", "Office day");
         Book(booth, laura, today, 13 * 60, 30, "Asiakaspuhelu", "Customer call", isPrivate: true);
-        Book(van, timo, today, (7 * 60) + 30, 210, "Huoltokäynti Espoossa", "Service visit in Espoo");
-        Book(inari, maija, today, 14 * 60, 60, "Rekrytointihaastattelu", "Recruitment interview", attendees: 2, isPrivate: true);
+        Book(van, mikko, today, (7 * 60) + 30, 210, "Huoltokäynti Espoossa", "Service visit in Espoo");
+        Book(inari, laura, today, 14 * 60, 60, "Rekrytointihaastattelu", "Recruitment interview", attendees: 2, isPrivate: true);
         // Colleagues in the coming weeks.
         Book(saimaa, juha, Work(1), 13 * 60, 120, "Myyntikoulutus", "Sales training", attendees: 9);
         Book(portable, anna, Work(2), 9 * 60, 420, "Asiakastilaisuus", "Customer event");
         Book(desks[2], mikko, Work(2), 8 * 60, 480, "Toimistopäivä", "Office day");
-        Book(paijanne, laura, Work(3), 10 * 60, 60, "Budjettipalaveri", "Budget meeting", attendees: 4);
+        Book(paijanne, maija, Work(3), 10 * 60, 60, "Budjettipalaveri", "Budget meeting", attendees: 4);
         Book(desks[3], juha, Work(4), 8 * 60, 240, "Toimistopäivä", "Office day");
-        Book(van, timo, Work(6), 8 * 60, 480, "Asennuskeikka Tampereella", "Installation job in Tampere");
+        Book(van, mikko, Work(6), 8 * 60, 480, "Asennuskeikka Tampereella", "Installation job in Tampere");
         Book(saimaa, maija, Work(11), 13 * 60, 180, "Henkilöstöinfo", "All-hands meeting", attendees: 10);
         Book(paijanne, juha, Work(18), 9 * 60, 180, "Myynnin kvartaalisuunnittelu", "Sales quarterly planning", attendees: 5);
         Book(saimaa, anna, Work(30), (10 * 60) + 30, 330, "Asiakaspäivä", "Customer day", attendees: 10);
         // Colleagues earlier.
-        Book(saimaa, mikko, Work(-1), 13 * 60, 60, "Toimittajatapaaminen", "Supplier meeting", attendees: 3);
-        Book(inari, laura, Work(-3), 9 * 60, 60, "Tilinpäätöspalaveri", "Financial statements meeting", attendees: 3);
-        Book(van, timo, Work(-4), 8 * 60, 420, "Asennuskeikka Vantaalla", "Installation job in Vantaa");
+        Book(saimaa, timo, Work(-1), 13 * 60, 60, "Toimittajatapaaminen", "Supplier meeting", attendees: 3);
+        Book(inari, maija, Work(-3), 9 * 60, 60, "Tilinpäätöspalaveri", "Financial statements meeting", attendees: 3);
+        Book(van, mikko, Work(-4), 8 * 60, 420, "Asennuskeikka Vantaalla", "Installation job in Vantaa");
         Book(paijanne, juha, Work(-7), 13 * 60, 60, "Asiakastapaaminen", "Customer meeting", attendees: 3);
         Book(saimaa, anna, Work(-10), (10 * 60) + 30, 90, "Kvartaalikatsaus", "Quarterly review", attendees: 8);
         var call = Book(inari, juha, Work(-5), 15 * 60, 60, "Puhelinneuvottelu", "Conference call");
