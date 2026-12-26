@@ -60,7 +60,7 @@ else if (booking is not null)
                 }
                 @if (booking.SourceApp is { } sourceApp)
                 {
-                    var sourceName = SuiteBookings.AppName(sourceApp);
+                    var sourceName = SuiteApps.Name(sourceApp, Text.CurrentLanguage);
                     var sourceText = booking.SourceTitle is null ? sourceName : T["booking.source_value", sourceName, booking.SourceTitle];
                     <tr>
                         <th scope="row">@T["booking.source"]</th>

@@ -55,10 +55,10 @@ public sealed class Booking
 
     public User? CancelledBy { get; set; }
 
-    /// <summary>Added by the JSP-IT Business Suite demo data, which removes it again.</summary>
+    /// <summary>Added by the Business Suite demo data, which removes it again.</summary>
     public bool IsDemo { get; set; }
 
-    /// <summary>The JSP-IT Business Suite app the booking was made from (POST /api/suite/bookings), or null.</summary>
+    /// <summary>The Business Suite app the booking was made from (POST /api/suite/bookings), or null.</summary>
     public string? SourceApp { get; set; }
 
     /// <summary>The title of the item in that app, for example a meeting, or null.</summary>
@@ -108,7 +108,7 @@ public sealed class BookingSeries
 
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 
-    /// <summary>Added by the JSP-IT Business Suite demo data, which removes it again.</summary>
+    /// <summary>Added by the Business Suite demo data, which removes it again.</summary>
     public bool IsDemo { get; set; }
 
     public List<Booking> Bookings { get; set; } = [];

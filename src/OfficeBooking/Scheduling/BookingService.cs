@@ -66,7 +66,7 @@ public sealed record BookingRequest
     /// <summary>Another user to book for; administrators only. Null books for the actor.</summary>
     public int? OrganizerId { get; init; }
 
-    /// <summary>The JSP-IT Business Suite app the booking comes from. Null keeps the stored source on a change.</summary>
+    /// <summary>The Business Suite app the booking comes from. Null keeps the stored source on a change.</summary>
     public BookingSource? Source { get; init; }
 
     /// <summary>The caller's Idempotency-Key of a new booking, kept with it for the actor; null for none.</summary>
@@ -79,7 +79,7 @@ public sealed record BookingRequest
     public int? ExpectedSequence { get; init; }
 }
 
-/// <summary>Where a booking made by another JSP-IT Business Suite app comes from, for example a meeting.</summary>
+/// <summary>Where a booking made by another Business Suite app comes from, for example a meeting.</summary>
 public sealed record BookingSource(string App, string? Title, string? Url);
 
 /// <summary>An Idempotency-Key and the fingerprint of the request that came with it.</summary>

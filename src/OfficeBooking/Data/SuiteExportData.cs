@@ -58,7 +58,7 @@ public sealed record ExportBooking(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExportSource? Source = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExportSuiteKey? SuiteKey = null);
 
-/// <summary>The JSP-IT Business Suite app a booking was made from, with the title and address of the item there.</summary>
+/// <summary>The Business Suite app a booking was made from, with the title and address of the item there.</summary>
 public sealed record ExportSource(string App, string? Title = null, string? Url = null);
 
 /// <summary>
@@ -116,7 +116,7 @@ public sealed record ImportOutcome(Dictionary<string, int> Imported, int UsersMa
 public sealed class InvalidDocumentException(string detail) : Exception(detail);
 
 /// <summary>
-/// Moving the organisation's data from one JSP-IT Business Suite installation to another: the export document of the
+/// Moving the organisation's data from one Business Suite installation to another: the export document of the
 /// app's own content (no demo rows, no passwords, security stamps, calendar feed tokens or single sign-on subjects),
 /// and its import into an empty app in one transaction. Records keep their ids; people are referred to by a
 /// reference in the document and matched by email address on import.
