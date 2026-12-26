@@ -12,7 +12,8 @@ A self-hosted **booking system for meeting rooms, desks and shared resources** (
 parking space) for small and medium-sized businesses. Employees **find a free space** for a time and a number of
 people and **book it in one click**, see availability in **day, week and month calendars**, make **recurring
 bookings**, and add their bookings to Outlook, Google Calendar or Apple Calendar. Administrators manage resources,
-equipment, opening hours, holidays and maintenance breaks. Finnish and English.
+equipment, opening hours, holidays and maintenance breaks. Finnish and English. In Finnish the app is called
+*Tilavaraus*.
 
 Runs on your own server with SQLite or PostgreSQL. No paid services, external APIs or telemetry; email
 confirmations are optional and use your own SMTP server.
@@ -382,14 +383,14 @@ Settings come from `appsettings.json` or environment variables (`__` separates t
 | `Email__Host`, `Email__Port` | , `587` | SMTP server. Email is off while `Host` or `From` is empty. |
 | `Email__Security` | `Auto` | `Auto`, `StartTls`, `SslOnConnect` or `None`. |
 | `Email__Username`, `Email__Password` | | SMTP credentials, if the server needs them. |
-| `Email__From`, `Email__FromName` | , `Office Booking` | Sender of the confirmations. |
+| `Email__From`, `Email__FromName` | | Sender of the confirmations. Without a name it is *Office Booking*, or *Tilavaraus* for those who use Finnish. |
 | `Email__AppUrl` | | Public address of the application, used for links in emails, and for single sign-on unless `PUBLIC_URL` is set. |
 | `PUBLIC_URL` | (`Email__AppUrl`) | The address people use, for example `https://booking.example.com`. Needed with `OIDC_ISSUER`: the sign-in redirect address and the summary links are built from it. |
 | `ISOLATED_MODE` | `false` | `true`: the application opens no outbound connections at all, whatever the other settings say (single sign-on, the suite features and email are off). Any other value than `true` or `false` stops the start. See [Operating Modes](#operating-modes-and-deployment-options). |
 | `OIDC_ISSUER` | | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `PUBLIC_URL` (or `Email__AppUrl`). See [Single sign-on](#single-sign-on-and-jsp-it-business-suite). |
 | `OIDC_CLIENT_ID` | `office-booking` | The application's client id at the provider. |
 | `OIDC_CLIENT_SECRET` | | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
-| `OIDC_PROVIDER_NAME` | | Name on the sign-in button, for example `JSP-IT Business Suite`. |
+| `OIDC_PROVIDER_NAME` | | Name on the sign-in button, for example `Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in, the setup page, password changes and adding users when single sign-on is on. |
 | `SUITE_URL` | | Address of the JSP-IT Business Suite dashboard, linked first in the header at every screen width. With single sign-on also the bell and the administrators' messages (see [Notifications and messages in the suite](#notifications-and-messages-in-the-suite)). |
 | `SUITE_INTERNAL_URL` | (`SUITE_URL`) | The dashboard's address for calls from the server, for example `http://portal:8080` inside the suite's container network. |
@@ -417,7 +418,7 @@ local test suite, for example) works only when `OIDC_ISSUER` itself starts with 
 
 - **People and roles.** At each sign-in the application finds the person's user by the provider's subject, or links
   an existing user with the same email address if the provider has verified it, or creates a new user (in the
-  language of the browser). The name, email address and role come from the provider at every sign-in, and a role
+  language chosen in the suite, or else that of the browser). The name, email address and role come from the provider at every sign-in, and a role
   set by an administrator in the application is replaced at the next sign-in. A person without either role gets no
   access. A user deactivated in the application stays out.
 - **Single sign-on only.** With `AUTH_LOCAL_LOGIN=false` there is no password sign-in and no first-run setup page:
@@ -486,6 +487,12 @@ administrators' messages (for example about a service break) appear as banners u
   page asks again every 5 minutes while it is visible. The address is `SUITE_INTERNAL_URL`, or `SUITE_URL` without it.
   The application's own `GET /suite-bar` (the checked answer, or 204 when there is no bar) and `POST
   /suite-bar/messages/{id}/dismiss` (with the antiforgery token) serve the same with the session cookie.
+- **One language.** The application is in the language the person has chosen in the suite. The dashboard's link
+  (`/auth/oidc/login?next=...&lang=fi`) decides the first page, and a page opened in another way follows the `language`
+  of the bar: it is saved for the person and the page is loaded again once, unless the person has already typed
+  something (then the next page is in the new language). FI/EN in the top bar changes the language here at once and
+  tells the dashboard (`PUT /api/suite-bar/language`, at most 3 seconds), so that the other apps follow; if that fails,
+  the session keeps its own language. An administrator who changes another person's language changes it only here.
 - **Tokens stay on the server.** With single sign-on and `SUITE_URL`, a session keeps the person's access and
   refresh tokens in the server's memory; the session cookie names them only with a random id. A token that expires
   within 30 seconds is refreshed first, once per session at a time. Signing out, or a session that ends because the

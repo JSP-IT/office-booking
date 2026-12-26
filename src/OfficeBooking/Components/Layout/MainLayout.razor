@@ -6,13 +6,12 @@
 <a class="skip-link" href="@SkipHref">@T["nav.skip"]</a>
 <header class="topbar">
     <div class="topbar-inner">
-        @* The way back to the suite is always first, at every width, never only in the menu. *@
+        @* The way back to the suite is always first, at every width, with the whole name and never only in the menu. *@
         @if (Suite.SuiteUrl.Length > 0)
         {
             <a class="suite-link" href="@(Suite.SuiteUrl + "/")" aria-label="@T["sso.suite_link"]">
                 <span aria-hidden="true">←</span>
-                <span class="suite-link-full">@T["sso.suite_link"]</span>
-                <span class="suite-link-short">@T["sso.suite_link_short"]</span>
+                <span>@T["sso.suite_link"]</span>
             </a>
         }
         <a class="brand" href="/">

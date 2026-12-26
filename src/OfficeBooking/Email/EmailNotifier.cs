@@ -141,7 +141,7 @@ public sealed class EmailNotifier(
         lines.Add(Text.Get(language, "email.footer"));
 
         var message = new MimeMessage();
-        message.From.Add(new MailboxAddress(o.FromName, o.From!));
+        message.From.Add(new MailboxAddress(string.IsNullOrWhiteSpace(o.FromName) ? Text.Get(language, "app.name") : o.FromName, o.From!));
         message.To.Add(new MailboxAddress(organizer.Name, organizer.Email));
         message.Subject = Text.Format(language, subjectKey, first.Title, first.Resource.Name);
 

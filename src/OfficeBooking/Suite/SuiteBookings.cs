@@ -646,16 +646,6 @@ public static partial class SuiteBookings
 
     private static string Id(int id) => id.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>The product name of a JSP-IT Business Suite app, or its id for an app this version does not know.</summary>
-    public static string AppName(string app) => app switch
-    {
-        "meeting-minutes" => "Meeting Minutes",
-        "employee-onboarding" => "Employee Onboarding",
-        "business-calendar" => "Business Calendar",
-        "business-checklists" => "Business Checklists",
-        _ => app,
-    };
-
     public static string TypeName(ResourceType type) => type switch
     {
         ResourceType.MeetingRoom => "room",

@@ -272,6 +272,26 @@ public sealed class DemoDataTests : IAsyncLifetime
         }
     }
 
+    [Theory]
+    [InlineData(null, "fi", "Tilavaraus")]
+    [InlineData("", "en", "Office Booking")]
+    [InlineData("Front desk", "fi", "Front desk")]
+    public async Task An_email_comes_from_the_app_by_its_name_in_the_persons_language(string? fromName, string language, string expected)
+    {
+        var notifier = new EmailNotifier(Options.Create(new EmailOptions { Host = "smtp.example.com", From = "booking@example.com", FromName = fromName }),
+            app.Db, app.Settings, new NoTransport(), NullLogger<EmailNotifier>.Instance);
+        await using (var db = await app.Db.CreateDbContextAsync())
+        {
+            await db.Users.Where(u => u.Id == helen.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.Locale, language));
+        }
+        var booking = await app.Bookings.CreateAsync(As(helen), Request(await app.ResourceAsync("Spruce"), Monday, "10:00", "11:00", "Meeting"));
+
+        var message = await notifier.BuildAsync(BookingChange.Created, [booking.Id], default);
+
+        Assert.Equal(expected, Assert.Single(message!.From).Name);
+        Assert.Contains(SuiteApps.Name("office-booking", language), message.TextBody, StringComparison.Ordinal);
+    }
+
     private sealed class NoTransport : IEmailTransport
     {
         public Task SendAsync(MimeMessage message, CancellationToken ct) => throw new InvalidOperationException("Nothing is sent in this test.");

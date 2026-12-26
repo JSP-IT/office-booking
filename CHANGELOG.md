@@ -23,13 +23,23 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
-- The link back to JSP-IT Business Suite is always first in the header, also on a phone, and no longer in the menu.
+- The link back to JSP-IT Business Suite is always first in the header, also on a phone, and no longer in the menu. It
+  always says **Business Suite**, the name the suite and its apps now use for it everywhere. On a phone it
+  is on a row of its own above the app's name.
+- In Finnish, this app and the others of JSP-IT Business Suite are called by their Finnish names everywhere, as here
+  *Tilavaraus*. Earlier some names were in English, such as the app a booking was made in. The sender of the emails is
+  also called *Tilavaraus* for those who use Finnish, unless `Email__FromName` sets a name.
 - The header fits the screen at every width: the menu is behind the menu button until all of it fits on one row.
 - "Today" on the suite's dashboard shows your bookings that have not ended, the same ones as *My bookings* and the
   dashboard's number of today's bookings. Before, a booking that was already over stayed in "Today" until the evening.
 
 ### Fixed
 
+- **The app follows the language chosen in JSP-IT Business Suite**, and the suite follows the language chosen in the app. An
+  app opened from the suite's dashboard shows its first page in the language of the dashboard, a page opened from a
+  bookmark or an email changes to it, and FI/EN here changes the language of the whole suite. The choice is saved for you,
+  so emails follow it too. A page on which you have already typed something is not loaded again: the next page is in the
+  new language.
 - After changing the password in a session that came from single sign-on, signing out ends the session at the sign-in
   service too.
 - The opening hours page and your account page fit the screen of a phone and no longer scroll sideways. On a phone the
