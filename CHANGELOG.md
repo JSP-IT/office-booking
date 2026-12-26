@@ -32,6 +32,8 @@ All notable changes to this project are documented in this file. The format is b
 
 - After changing the password in a session that came from single sign-on, signing out ends the session at the sign-in
   service too.
+- The opening hours page and your account page fit the screen of a phone and no longer scroll sideways. On a phone the
+  opening hours of a day take two lines.
 
 ## [0.7.3] - 2026-12-26
 
