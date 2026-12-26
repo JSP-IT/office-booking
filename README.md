@@ -6,7 +6,7 @@
 ![.NET 10](https://img.shields.io/badge/.NET-10-512bd4)
 ![Blazor](https://img.shields.io/badge/Blazor-Server-512bd4)
 
-> **Part of [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite)**: JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. Office Booking also works on its own, as described below.
+> **Part of [Business Suite](https://github.com/JSP-IT/jsp-business-suite)**: JSP-IT business apps as one self-hosted suite, with single sign-on, a shared dashboard and one Docker Compose setup. Office Booking also works on its own, as described below.
 
 A self-hosted **booking system for meeting rooms, desks and shared resources** (a company car, a projector, a
 parking space) for small and medium-sized businesses. Employees **find a free space** for a time and a number of
@@ -20,7 +20,7 @@ confirmations are optional and use your own SMTP server.
 
 ![Find a space: resources with availability for the chosen time, a day bar of free and booked times, and the user's next bookings](docs/screenshots/find.png)
 
-> **Status: v0.7.3** (example data). Single sign-on (OpenID Connect) and [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, can add and remove demo data, and exports all the booking data to import it into another installation; other suite apps, such as Meeting Minutes and Employee Onboarding, see which rooms and desks are free and book them for the signed-in person. New in 0.7.0: the suite's bell and the administrators' messages in the top bar, and a notification to the dashboard when someone else cancels your booking; 0.7.1 fixes signing out of single sign-on after a change of language. See the [changelog](CHANGELOG.md).
+> **Status: v0.8.0.** One language and one sign-out with the suite, and an isolated mode for closed networks. Single sign-on (OpenID Connect) and [Business Suite](https://github.com/JSP-IT/jsp-business-suite) integration: the suite dashboard shows each person's numbers, their bookings of the day and their agenda, can add and remove demo data, and exports all the booking data to import it into another installation; other suite apps, such as Meeting Minutes and Employee Onboarding, see which rooms and desks are free and book them for the signed-in person. New in 0.7.0: the suite's bell and the administrators' messages in the top bar, and a notification to the dashboard when someone else cancels your booking; 0.7.1 fixes signing out of single sign-on after a change of language. See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -36,7 +36,7 @@ confirmations are optional and use your own SMTP server.
 - [Time zones and daylight saving time](#time-zones-and-daylight-saving-time)
 - [Calendar integration](#calendar-integration)
 - [Configuration](#configuration)
-- [Single sign-on and JSP-IT Business Suite](#single-sign-on-and-jsp-it-business-suite)
+- [Single sign-on and Business Suite](#single-sign-on-and-business-suite)
 - [Privacy](#privacy)
 - [Security](#security)
 - [Backup and restore](#backup-and-restore)
@@ -72,7 +72,7 @@ confirmations are optional and use your own SMTP server.
   deleted automatically, and each person's data can be exported as JSON.
 - **Single sign-on:** optional sign-in through an OpenID Connect provider such as Keycloak, and a summary, a daily
   feed, an agenda, removable demo data and an export and import of all the data for the
-  [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard, booking endpoints with which
+  [Business Suite](https://github.com/JSP-IT/jsp-business-suite) dashboard, booking endpoints with which
   other suite apps book rooms and desks for the signed-in person, notifications for the suite's bell, and the bell
   and the suite administrators' messages in the top bar.
 - **Finnish and English** user interface, date formats and emails; each user chooses their language.
@@ -111,7 +111,7 @@ The database (`office-booking.db`) and the keys that protect the sign-in cookies
 The container runs as a non-root user in a minimal image without a shell, and has a health check.
 
 Ready-made images for `linux/amd64` and `linux/arm64` are published with each release as
-`ghcr.io/jsp-it/office-booking:<version>` (for example `0.7.3`, or `0.7` for the latest 0.7 release).
+`ghcr.io/jsp-it/office-booking:<version>` (for example `0.8.0`, or `0.8` for the latest 0.8 release).
 
 To use PostgreSQL instead of SQLite:
 
@@ -188,7 +188,7 @@ internet. By default it runs as a server with its own user accounts.
 | Server | Supported | The only way it runs. Everyone in the office books in the same installation at the same time, and the database refuses double bookings. |
 | Local | Not supported | Bookings are never kept in the browser. On one's own computer it still runs as a server. |
 | Offline | Not supported | A page needs a live connection to the server: a booking made without it could not know whether the room is free. |
-| Isolated | Supported **from the next release** | `ISOLATED_MODE=true`: no connection leaves the application. Single sign-on, the suite features and email are off; booking, calendars and `.ics` files work as usual. |
+| Isolated | Supported | `ISOLATED_MODE=true`: no connection leaves the application. Single sign-on, the suite features and email are off; booking, calendars and `.ics` files work as usual. |
 | Headless | Not supported | There is no command-line tool; people book in the browser. |
 | Suite-integrated | Supported | Single sign-on, the dashboard's views and bell, and bookings from Meeting Minutes and Employee Onboarding. |
 
@@ -197,7 +197,7 @@ internet. By default it runs as a server with its own user accounts.
 | Needs a server | Yes: a container, or a package for Linux, Windows or macOS |
 | Internet | Not needed to run; only for downloading the application, or when you set a provider or mail server that is there |
 | Local network | Browsers must reach the server; the server must reach the provider, the dashboard and the mail server only when they are set |
-| Sign-in | Own accounts with a password, [single sign-on](#single-sign-on-and-jsp-it-business-suite), or both |
+| Sign-in | Own accounts with a password, [single sign-on](#single-sign-on-and-business-suite), or both |
 | Where the data is | SQLite file `/data/office-booking.db` in the `data` volume, or your PostgreSQL database |
 | Data this app owns | Rooms, desks and shared resources, opening hours, unavailable periods, and bookings |
 | Synchronization | None. A calendar program can subscribe to your bookings, but changes made there do not come back |
@@ -218,7 +218,7 @@ internet. By default it runs as a server with its own user accounts.
 **Alone, in one office.** `docker compose up -d`, create the administrator, add the rooms and people. That is all; add
 [email settings](#configuration) if you want confirmations.
 
-**In JSP-IT Business Suite.** The suite's Compose file sets everything. With your own provider, put the settings in a
+**In Business Suite.** The suite's Compose file sets everything. With your own provider, put the settings in a
 `compose.override.yaml` next to `compose.yaml`, which Docker Compose reads by itself:
 
 ```yaml
@@ -271,8 +271,8 @@ Every integration is optional, and Office Booking works fully without them.
 - **One view of the week.** Business Calendar shows a person's room bookings next to contract and checklist dates. It
   only reads them; a booking is changed here.
 
-**Setting up.** Here you set [single sign-on](#single-sign-on-and-jsp-it-business-suite) and `PUBLIC_URL`; the calling
-application has the address of this one. In JSP-IT Business Suite both are done for you.
+**Setting up.** Here you set [single sign-on](#single-sign-on-and-business-suite) and `PUBLIC_URL`; the calling
+application has the address of this one. In Business Suite both are done for you.
 
 **Sign-in and roles.** The other application calls with the signed-in person's own access token. The person needs the
 role `employee` or `admin` here, sees only what they see here, and books only for themselves, by the same
@@ -321,7 +321,7 @@ and whether everyone sees who booked a resource.
 The rules are checked on the server for every action, not only hidden in the user interface. An administrator
 cannot remove their own administrator rights, and the last active administrator cannot be removed. Changing a
 user's role or deactivating them signs them out immediately. With single sign-on, the provider decides the roles;
-see [below](#single-sign-on-and-jsp-it-business-suite).
+see [below](#single-sign-on-and-business-suite).
 
 ## How double bookings are prevented
 
@@ -387,21 +387,21 @@ Settings come from `appsettings.json` or environment variables (`__` separates t
 | `Email__AppUrl` | | Public address of the application, used for links in emails, and for single sign-on unless `PUBLIC_URL` is set. |
 | `PUBLIC_URL` | (`Email__AppUrl`) | The address people use, for example `https://booking.example.com`. Needed with `OIDC_ISSUER`: the sign-in redirect address and the summary links are built from it. |
 | `ISOLATED_MODE` | `false` | `true`: the application opens no outbound connections at all, whatever the other settings say (single sign-on, the suite features and email are off). Any other value than `true` or `false` stops the start. See [Operating Modes](#operating-modes-and-deployment-options). |
-| `OIDC_ISSUER` | | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `PUBLIC_URL` (or `Email__AppUrl`). See [Single sign-on](#single-sign-on-and-jsp-it-business-suite). |
+| `OIDC_ISSUER` | | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `PUBLIC_URL` (or `Email__AppUrl`). See [Single sign-on](#single-sign-on-and-business-suite). |
 | `OIDC_CLIENT_ID` | `office-booking` | The application's client id at the provider. |
 | `OIDC_CLIENT_SECRET` | | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
 | `OIDC_PROVIDER_NAME` | | Name on the sign-in button, for example `Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in, the setup page, password changes and adding users when single sign-on is on. |
-| `SUITE_URL` | | Address of the JSP-IT Business Suite dashboard, linked first in the header at every screen width. With single sign-on also the bell and the administrators' messages (see [Notifications and messages in the suite](#notifications-and-messages-in-the-suite)). |
+| `SUITE_URL` | | Address of the Business Suite dashboard, linked first in the header at every screen width. With single sign-on also the bell and the administrators' messages (see [Notifications and messages in the suite](#notifications-and-messages-in-the-suite)). |
 | `SUITE_INTERNAL_URL` | (`SUITE_URL`) | The dashboard's address for calls from the server, for example `http://portal:8080` inside the suite's container network. |
 
 Behind a reverse proxy with HTTPS, set `Security__SecureCookies=true` and `Security__TrustedProxies` to the proxy's
 address (or `Security__TrustedNetworks` to its network, when its address changes).
 
-## Single sign-on and JSP-IT Business Suite
+## Single sign-on and Business Suite
 
 The application can sign people in through an OpenID Connect provider such as Keycloak, Microsoft Entra ID or any
-other standard provider. In [JSP-IT Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for
+other standard provider. In [Business Suite](https://github.com/JSP-IT/jsp-business-suite) this is set up for
 you: one sign-in for all the suite's apps, and the suite dashboard shows the application's numbers and each person's
 bookings of the day.
 
@@ -582,7 +582,7 @@ from another suite app that app, the title and address of the item there and the
   deleted automatically once a day, together with ended unavailable periods.
 - **Access and portability:** each user can download their data and bookings as JSON in *My account*;
   administrators can do the same for any user (for example for a data subject request).
-  In JSP-IT Business Suite, the suite can export all the data to move it to another installation (see
+  In Business Suite, the suite can export all the data to move it to another installation (see
   [Moving to another suite installation](#moving-to-another-suite-installation)).
 - **Deletion:** deleting a user deletes their bookings. Deactivating keeps them.
 - **Logs** contain booking ids and counts, never titles, notes, names or email addresses.
@@ -631,7 +631,7 @@ only need to sign in again.
   `Recurrence.cs` expands recurring bookings; `CalendarService.cs` reads calendars and availability.
 - `Calendar/ICalendar.cs` writes RFC 5545 calendar files; `Email/EmailNotifier.cs` sends confirmations in the
   background with [MailKit](https://github.com/jstedfast/MailKit).
-- `Suite/` has single sign-on (OpenID Connect) and the JSP-IT Business Suite summary, feed, agenda, notifications,
+- `Suite/` has single sign-on (OpenID Connect) and the Business Suite summary, feed, agenda, notifications,
   demo data (`Data/DemoData.cs` adds and removes the demo data), export and import (`Data/SuiteExportData.cs`), the
   booking endpoints (`Suite/SuiteBookings.cs`) and the suite bar (`Suite/SuiteBar.cs` with the token store
   `Suite/SuiteTokens.cs`, shown by `Components/Layout/SuiteBar.razor`).

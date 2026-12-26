@@ -30,7 +30,7 @@ public sealed class UnavailablePeriod
 
     public required string Reason { get; set; }
 
-    /// <summary>Added by the JSP-IT Business Suite demo data, which removes it again.</summary>
+    /// <summary>Added by the Business Suite demo data, which removes it again.</summary>
     public bool IsDemo { get; set; }
 }
 
@@ -53,6 +53,6 @@ public sealed class Settings
     /// <summary>How many days cancelled and past bookings are kept before they are deleted.</summary>
     public int RetentionDays { get; set; } = 365;
 
-    /// <summary>The export id of the last import from another JSP-IT Business Suite installation, or null.</summary>
+    /// <summary>The export id of the last import from another Business Suite installation, or null.</summary>
     public string? LastImportId { get; set; }
 }

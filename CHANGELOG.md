@@ -6,9 +6,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
 ### Security
 
-- **Signing out of JSP-IT Business Suite signs out here too.** Before, the app stayed signed in until its own session
+- **Signing out of Business Suite signs out here too.** Before, the app stayed signed in until its own session
   expired, so on a shared computer the next person got in. Now the sign-in service tells the app when a person signs out
   in the suite or in another app of it, or when an administrator ends their sessions there. The sessions of that browser end at
   once, and a page that is open within a minute. Other browsers, and sessions that started with a password, go on. The
@@ -23,10 +25,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
-- The link back to JSP-IT Business Suite is always first in the header, also on a phone, and no longer in the menu. It
+- The link back to Business Suite is always first in the header, also on a phone, and no longer in the menu. It
   always says **Business Suite**, the name the suite and its apps now use for it everywhere. On a phone it
   is on a row of its own above the app's name.
-- In Finnish, this app and the others of JSP-IT Business Suite are called by their Finnish names everywhere, as here
+- In Finnish, this app and the others of Business Suite are called by their Finnish names everywhere, as here
   *Tilavaraus*. Earlier some names were in English, such as the app a booking was made in. The sender of the emails is
   also called *Tilavaraus* for those who use Finnish, unless `Email__FromName` sets a name.
 - The header fits the screen at every width: the menu is behind the menu button until all of it fits on one row.
@@ -35,7 +37,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
-- **The app follows the language chosen in JSP-IT Business Suite**, and the suite follows the language chosen in the app. An
+- **The app follows the language chosen in Business Suite**, and the suite follows the language chosen in the app. An
   app opened from the suite's dashboard shows its first page in the language of the dashboard, a page opened from a
   bookmark or an email changes to it, and FI/EN here changes the language of the whole suite. The choice is saved for you,
   so emails follow it too. A page on which you have already typed something is not loaded again: the next page is in the
@@ -286,7 +288,8 @@ First release.
   release packages for Linux, Windows and macOS.
 - Sample data with ten resources, five users and bookings around the current week.
 
-[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.7.3...HEAD
+[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/JSP-IT/office-booking/compare/v0.7.3...v0.8.0
 [0.7.3]: https://github.com/JSP-IT/office-booking/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/JSP-IT/office-booking/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/JSP-IT/office-booking/compare/v0.7.0...v0.7.1

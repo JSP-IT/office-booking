@@ -38,7 +38,7 @@ public sealed record SuiteBookingError(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Detail = null);
 
 /// <summary>
-/// The booking endpoints of JSP-IT Business Suite (integration contract 1): other apps, such as Meeting Minutes and
+/// The booking endpoints of Business Suite (integration contract 1): other apps, such as Meeting Minutes and
 /// Employee Onboarding, see which resources are free and book one for the signed-in person with that person's own
 /// access token. A booking made here is the person's own booking, made by <see cref="BookingService"/> with every rule
 /// of the app's own pages; it keeps where it came from and the caller's Idempotency-Key.
@@ -520,7 +520,7 @@ public static partial class SuiteBookings
         return new BookingSource(app.GetString()!, title, url);
     }
 
-    /// <summary>The id of a JSP-IT Business Suite app, such as <c>meeting-minutes</c>.</summary>
+    /// <summary>The id of a Business Suite app, such as <c>meeting-minutes</c>.</summary>
     public static bool IsAppId(string? app) => app is not null && AppPattern().IsMatch(app);
 
     /// <summary>An Idempotency-Key the endpoint accepts.</summary>
