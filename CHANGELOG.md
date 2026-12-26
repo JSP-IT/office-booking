@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-26
+
 ### Changed
 
 - The example data that JSP-IT Business Suite adds is now that of the example company the suite's apps share: its
@@ -243,7 +245,8 @@ First release.
   release packages for Linux, Windows and macOS.
 - Sample data with ten resources, five users and bookings around the current week.
 
-[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/JSP-IT/office-booking/compare/v0.7.3...HEAD
+[0.7.3]: https://github.com/JSP-IT/office-booking/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/JSP-IT/office-booking/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/JSP-IT/office-booking/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/JSP-IT/office-booking/compare/v0.6.0...v0.7.0
