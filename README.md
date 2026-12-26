@@ -27,6 +27,8 @@ confirmations are optional and use your own SMTP server.
 - [Screenshots](#screenshots)
 - [Quick start](#quick-start)
 - [Booking examples](#booking-examples)
+- [Operating Modes and Deployment Options](#operating-modes-and-deployment-options)
+- [Integrations with other JSP-IT applications](#integrations-with-other-jsp-it-applications)
 - [Configuring resources](#configuring-resources)
 - [Roles](#roles)
 - [How double bookings are prevented](#how-double-bookings-are-prevented)
@@ -174,6 +176,117 @@ or this and the following ones.
 the whole office with the reason "Public holiday", and press **Show affected bookings**. Tick *Cancel the upcoming
 bookings and notify the organizers* if the bookings should not stay.
 
+## Operating Modes and Deployment Options
+
+Office Booking works on its own: it needs no other JSP-IT application, no single sign-on and no service on the
+internet. By default it runs as a server with its own user accounts.
+
+| Mode | Support | In this app |
+| --- | --- | --- |
+| Standalone | Supported | The default. Resources, bookings, users and settings are all in this one application. |
+| Server | Supported | The only way it runs. Everyone in the office books in the same installation at the same time, and the database refuses double bookings. |
+| Local | Not supported | Bookings are never kept in the browser. On one's own computer it still runs as a server. |
+| Offline | Not supported | A page needs a live connection to the server: a booking made without it could not know whether the room is free. |
+| Isolated | Supported **from the next release** | `ISOLATED_MODE=true`: no connection leaves the application. Single sign-on, the suite features and email are off; booking, calendars and `.ics` files work as usual. |
+| Headless | Not supported | There is no command-line tool; people book in the browser. |
+| Suite-integrated | Supported | Single sign-on, the dashboard's views and bell, and bookings from Meeting Minutes and Employee Onboarding. |
+
+| | |
+| --- | --- |
+| Needs a server | Yes: a container, or a package for Linux, Windows or macOS |
+| Internet | Not needed to run; only for downloading the application, or when you set a provider or mail server that is there |
+| Local network | Browsers must reach the server; the server must reach the provider, the dashboard and the mail server only when they are set |
+| Sign-in | Own accounts with a password, [single sign-on](#single-sign-on-and-jsp-it-business-suite), or both |
+| Where the data is | SQLite file `/data/office-booking.db` in the `data` volume, or your PostgreSQL database |
+| Data this app owns | Rooms, desks and shared resources, opening hours, unavailable periods, and bookings |
+| Synchronization | None. A calendar program can subscribe to your bookings, but changes made there do not come back |
+| Backup and restore | [Copy the volume or use `pg_dump`](#backup-and-restore) |
+
+### When something is not available
+
+| Away | What happens |
+| --- | --- |
+| The application's server | Nobody can use the application: the server draws the pages. A browser that loses the connection says so and tries to connect again; what was typed but not saved can be lost. |
+| The single sign-on provider | Nobody can start a new single sign-on session. Sessions that are open go on, and password sign-in works unless `AUTH_LOCAL_LOGIN=false`. |
+| The suite's dashboard | No bell and no administrators' messages, and the link to the dashboard does not open. Everything else works. |
+| The mail server | The booking is made as usual; its confirmation is not sent and not tried again. The log has the booking's id. |
+| Meeting Minutes or Employee Onboarding | Nothing changes here: a booking made from them stays, with its link. |
+
+### Examples
+
+**Alone, in one office.** `docker compose up -d`, create the administrator, add the rooms and people. That is all; add
+[email settings](#configuration) if you want confirmations.
+
+**In JSP-IT Business Suite.** The suite's Compose file sets everything. With your own provider, put the settings in a
+`compose.override.yaml` next to `compose.yaml`, which Docker Compose reads by itself:
+
+```yaml
+services:
+  app:
+    environment:
+      PUBLIC_URL: https://booking.example.com
+      OIDC_ISSUER: https://auth.example.com/realms/jsp-suite
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
+      SUITE_URL: https://suite.example.com
+```
+
+**Isolated: no connections out, also when settings are left behind.**
+
+```bash
+ISOLATED_MODE=true docker compose up -d
+```
+
+
+The log names the settings that are ignored, never their values. Administrators see the badge *Isolated* on every page
+and the reason in the settings. People sign in with the application's own passwords, also when
+`AUTH_LOCAL_LOGIN=false`. If everybody has used single sign-on and no administrator has a password, the sign-in page
+leads to the setup page, which asks for a code from the server's log (`docker compose logs app`). Give the administrator's
+email address there: the person gets a password, keeps their data, and can give the others a password under **Users**.
+The code changes at every start, and the page closes when an administrator can sign in.
+
+**Limitations.** One organisation per installation. The application reads and writes no calendar on another server.
+Emails that wait in memory are lost when the server restarts. Isolated mode is about the server's own connections: a
+person can still open a link that leads elsewhere, and calendar programs can still fetch the subscription address. How
+the modes work in the whole suite: [Operating modes](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/operating-modes.md).
+
+## Integrations with other JSP-IT applications
+
+Every integration is optional, and Office Booking works fully without them.
+
+| Application | Integration | Data exchanged | Requirements |
+| --- | --- | --- | --- |
+| [Meeting Minutes](https://github.com/JSP-IT/meeting-minutes) | Books a room for a meeting | In: the time, title, number of people and a link to the meeting. Out: free rooms, and the booking's id, state and link | Single sign-on here; `SUITE_BOOKING_URL` in Meeting Minutes |
+| [Employee Onboarding](https://github.com/JSP-IT/employee-onboarding) | Books a desk or room for a newcomer | In: the time, title and a link to the plan. Out: free desks and rooms, and the booking's id, state and link | Single sign-on here; `SUITE_BOOKING_URL` in Employee Onboarding |
+| [Business Calendar](https://github.com/JSP-IT/business-calendar), Meeting Minutes | Shows the person's bookings among other dates | Out: the person's own bookings of a range of days | Single sign-on here; `SUITE_AGENDA_URLS` in the other app |
+| [Dashboard of the suite](https://github.com/JSP-IT/jsp-business-suite) | Summary, "Today", bell, example data, moving to another installation | Out: the person's numbers, bookings and notifications, and an administrator's export. In: example data and an import | Single sign-on and `PUBLIC_URL` here |
+| Dashboard of the suite | Bell and administrators' messages in the top bar | In: the number of unread notifications and the messages. Out: a dismissed message | Single sign-on and `SUITE_URL` here |
+| Any calendar program | `.ics` files and a subscription | Out: bookings. Nothing comes back | None |
+
+- **A room for a meeting.** The secretary writes the invitation in Meeting Minutes for Thursday 13:00–14:00 with eight
+  people, sees there which rooms are free and picks one. The booking appears here under the secretary's name with a
+  link to the meeting. If somebody took the room a moment earlier, Meeting Minutes says so and nothing is booked.
+- **A desk for the first day.** From a newcomer's plan in Employee Onboarding, the supervisor books a desk for the
+  morning. The booking is the supervisor's own and shows which plan it came from.
+- **One view of the week.** Business Calendar shows a person's room bookings next to contract and checklist dates. It
+  only reads them; a booking is changed here.
+
+**Setting up.** Here you set [single sign-on](#single-sign-on-and-jsp-it-business-suite) and `PUBLIC_URL`; the calling
+application has the address of this one. In JSP-IT Business Suite both are done for you.
+
+**Sign-in and roles.** The other application calls with the signed-in person's own access token. The person needs the
+role `employee` or `admin` here, sees only what they see here, and books only for themselves, by the same
+[rules](#booking-from-other-suite-apps) as on these pages.
+
+**Who owns the data.** Bookings and resources belong to Office Booking, and the meeting or plan to the application it
+was made in. Each keeps only a link to the other. There is no shared database and no two-way synchronization.
+
+**When the other end is away or isolated.** Office Booking never calls Meeting Minutes, Employee Onboarding or Business
+Calendar. If this application is away, isolated or without single sign-on, they say that they cannot reach it, and the
+rest of their work goes on. A repeated request with the same key gives the same booking, never a second one.
+
+**Limitations.** A change made here is not sent to the other application; it sees the change when it asks next. Who
+uses whom in the whole suite: [App connections](https://github.com/JSP-IT/jsp-business-suite/blob/main/docs/app-connections.md).
+
 ## Configuring resources
 
 Under **Administration → Resources**:
@@ -272,6 +385,7 @@ Settings come from `appsettings.json` or environment variables (`__` separates t
 | `Email__From`, `Email__FromName` | , `Office Booking` | Sender of the confirmations. |
 | `Email__AppUrl` | | Public address of the application, used for links in emails, and for single sign-on unless `PUBLIC_URL` is set. |
 | `PUBLIC_URL` | (`Email__AppUrl`) | The address people use, for example `https://booking.example.com`. Needed with `OIDC_ISSUER`: the sign-in redirect address and the summary links are built from it. |
+| `ISOLATED_MODE` | `false` | `true`: the application opens no outbound connections at all, whatever the other settings say (single sign-on, the suite features and email are off). Any other value than `true` or `false` stops the start. See [Operating Modes](#operating-modes-and-deployment-options). |
 | `OIDC_ISSUER` | | Single sign-on provider, for example `https://auth.example.com/realms/jsp-suite`. Turns single sign-on on; needs `PUBLIC_URL` (or `Email__AppUrl`). See [Single sign-on](#single-sign-on-and-jsp-it-business-suite). |
 | `OIDC_CLIENT_ID` | `office-booking` | The application's client id at the provider. |
 | `OIDC_CLIENT_SECRET` | | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
