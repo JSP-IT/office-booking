@@ -28,6 +28,9 @@ public class AppFactory : WebApplicationFactory<Program>
     /// <summary>A fake suite dashboard, reached through the app's HTTP client for the suite.</summary>
     public HttpMessageHandler? Dashboard { get; init; }
 
+    /// <summary>More test services, such as a log.</summary>
+    public Action<IServiceCollection>? TestServices { get; init; }
+
     /// <summary>The app's clock, to let answers and tokens expire.</summary>
     public TimeProvider? Clock { get; init; }
 
@@ -43,6 +46,7 @@ public class AppFactory : WebApplicationFactory<Program>
             {
                 services.AddSingleton(clock);
             }
+            TestServices?.Invoke(services);
         });
         builder.UseEnvironment("Production");
         builder.UseSetting("Database:Provider", "sqlite");

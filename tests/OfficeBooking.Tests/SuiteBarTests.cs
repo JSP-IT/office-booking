@@ -604,6 +604,7 @@ public sealed class SuiteBarAppTests
         var page = await client.GetAsync(new Uri("/bookings", UriKind.Relative), Ct);
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.DoesNotContain("suite-bell", await page.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.DoesNotContain("suite-link", await page.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
         Assert.Empty(dashboard.Requests);
     }
 

@@ -36,8 +36,11 @@ builder.Services.AddSingleton<BookingService>();
 builder.Services.AddSingleton<CalendarService>();
 builder.Services.AddSingleton<AdminService>();
 builder.Services.AddSingleton<AccountService>();
+builder.Services.AddSingleton<SetupCode>();
 builder.Services.AddSingleton<Text>();
 builder.Services.AddSingleton(suite);
+// Every HTTP client goes through the gate, which refuses in isolated mode.
+builder.Services.ConfigureHttpClientDefaults(client => client.AddHttpMessageHandler(() => new OutboundGate(suite)));
 builder.Services.AddSingleton<SuiteTokenStore>();
 builder.Services.AddSingleton<SuiteBarClient>();
 // Calls to the suite dashboard's suite bar: no redirects (they would carry the person's token elsewhere) and no cookies.
@@ -46,7 +49,16 @@ builder.Services.AddHttpClient(SuiteBarClient.HttpClientName, c => c.Timeout = S
 builder.Services.AddHostedService<RetentionService>();
 
 builder.Services.Configure<EmailOptions>(config.GetSection("Email"));
-builder.Services.AddSingleton<IEmailTransport, SmtpTransport>();
+if (suite.Isolated)
+{
+    // Without a server email is off everywhere: nothing is queued, and turning the mode off sends no backlog.
+    builder.Services.PostConfigure<EmailOptions>(options => options.Host = null);
+    builder.Services.AddSingleton<IEmailTransport, RefusingTransport>();
+}
+else
+{
+    builder.Services.AddSingleton<IEmailTransport, SmtpTransport>();
+}
 builder.Services.AddSingleton<EmailNotifier>();
 builder.Services.AddSingleton<IBookingNotifier>(sp => sp.GetRequiredService<EmailNotifier>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<EmailNotifier>());
@@ -73,6 +85,7 @@ var authentication = builder.Services.AddAuthentication(CookieAuthenticationDefa
         options.Events.OnValidatePrincipal = async context =>
         {
             var accounts = context.HttpContext.RequestServices.GetRequiredService<AccountService>();
+            BackchannelLogout.NameSession(context.Principal, context.Properties);
             if (context.Principal is null || await accounts.ValidateAsync(context.Principal, context.HttpContext.RequestAborted) is null)
             {
                 // The session ends, and with it the tokens it kept for the suite bar.
@@ -132,6 +145,14 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 var app = builder.Build();
 
 await Startup.PrepareDatabaseAsync(app.Services, config);
+if (suite.Isolated)
+{
+    Log.Isolated(app.Logger, suite.Ignored.Count > 0 ? string.Join(", ", suite.Ignored) : "none");
+    if (await app.Services.GetRequiredService<AccountService>().SetupStateAsync(isolated: true) == SetupState.Code)
+    {
+        Log.SetupCode(app.Logger, app.Services.GetRequiredService<SetupCode>().Value);
+    }
+}
 
 app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())

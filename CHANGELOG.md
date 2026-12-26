@@ -6,6 +6,37 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Security
+
+- **Signing out of JSP-IT Business Suite signs out here too.** Before, the app stayed signed in until its own session
+  expired, so on a shared computer the next person got in. Now the sign-in service tells the app when a person signs out
+  in the suite or in another app of it, or when an administrator ends their sessions there. The sessions of that browser end at
+  once, and a page that is open within a minute. Other browsers, and sessions that started with a password, go on. The
+  client at the sign-in service needs the new back-channel logout address; see the README.
+
+### Added
+
+- **Isolated mode**: with `ISOLATED_MODE=true` the app opens no outbound connections at all. It wins over the other
+  settings: single sign-on, the suite features and email are off, and people sign in with the app's own passwords. The log names the settings that are
+  ignored, and administrators see a badge on every page and the reason in the settings. If everybody has used single
+  sign-on, the setup page gives an administrator a password with a code from the server's log.
+
+### Changed
+
+- The link back to JSP-IT Business Suite is always first in the header, also on a phone, and no longer in the menu.
+- The header fits the screen at every width: the menu is behind the menu button until all of it fits on one row.
+- "Today" on the suite's dashboard shows your bookings that have not ended, the same ones as *My bookings* and the
+  dashboard's number of today's bookings. Before, a booking that was already over stayed in "Today" until the evening.
+
+### Fixed
+
+- After changing the password in a session that came from single sign-on, signing out ends the session at the sign-in
+  service too.
+- The opening hours page and your account page fit the screen of a phone and no longer scroll sideways. On a phone the
+  opening hours of a day take two lines.
+- On a phone the choices **Desks** and **Shared resources** of *Find a space* were cut away and could not be pressed, and
+  the date was on top of the start time.
+
 ## [0.7.3] - 2026-12-26
 
 ### Changed

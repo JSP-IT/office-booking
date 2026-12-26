@@ -19,9 +19,15 @@ public static class SuiteAgenda
     public const int MaxItems = 500;
     public const int MaxDays = 92;
 
+    /// <summary>
+    /// The <c>scope</c> of the dashboard's "Today": what the app's own lists and numbers count now. Other values are
+    /// ignored.
+    /// </summary>
+    public const string AllScope = "all";
+
     public static void MapSuiteAgenda(this IEndpointRouteBuilder app) =>
         app.MapGet(Path, async (HttpContext http, SuiteSettings suite, AccountService accounts, IDbContextFactory<BookingDbContext> dbFactory,
-            SettingsService settings, TimeProvider time, IConfiguration configuration, string? from, string? to, string? tz, CancellationToken ct) =>
+            SettingsService settings, TimeProvider time, IConfiguration configuration, string? from, string? to, string? tz, string? scope, CancellationToken ct) =>
         {
             var (user, _, error) = await SuiteSummary.AuthorizeAsync(http, suite, accounts, configuration, ct);
             if (user is null)
@@ -33,7 +39,7 @@ public static class SuiteAgenda
                 return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: problem);
             }
 
-            var items = await ItemsAsync(user.Id, first, last, clock, dbFactory, suite.PublicUrl, ct);
+            var items = await ItemsAsync(user.Id, first, last, clock, dbFactory, suite.PublicUrl, scope == AllScope, ct);
             return Results.Json(new AgendaResponse(1, SuiteSummary.App, Day(first), Day(last), items));
         }).AllowAnonymous();
 
@@ -41,17 +47,17 @@ public static class SuiteAgenda
     /// The person's active bookings that overlap the days from <paramref name="first"/> to <paramref name="last"/>
     /// (inclusive) in the clock's time zone, as on the My bookings page and in the feed: employees and administrators
     /// alike get only their own bookings. Each booking appears once, with its own start and end; recurring bookings are
-    /// stored as one booking per occurrence. At most 500, by their start.
+    /// stored as one booking per occurrence. With <paramref name="all"/> without the ended ones. At most 500, by their start.
     /// </summary>
     public static async Task<List<FeedItem>> ItemsAsync(int userId, DateOnly first, DateOnly last, OfficeClock clock,
-        IDbContextFactory<BookingDbContext> dbFactory, string publicUrl, CancellationToken ct)
+        IDbContextFactory<BookingDbContext> dbFactory, string publicUrl, bool all, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(dbFactory);
         var start = clock.DayRange(first).Start;
         var end = clock.DayRange(last).End;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var agenda = await SuiteFeed.AgendaAsync(db, userId, start, end, clock, publicUrl, MaxItems, ct);
+        var agenda = await SuiteFeed.AgendaAsync(db, userId, start, end, clock, publicUrl, MaxItems, all, ct);
         return SuiteFeed.Sorted(agenda, MaxItems);
     }
 

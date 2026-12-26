@@ -14,4 +14,10 @@ internal static partial class Log
 
     [LoggerMessage(4, LogLevel.Information, "Sample data added")]
     public static partial void SampleDataAdded(ILogger logger);
+
+    [LoggerMessage(5, LogLevel.Information, "Isolated mode: no outbound connections. Ignored settings: {Names}")]
+    public static partial void Isolated(ILogger logger, string names);
+
+    [LoggerMessage(6, LogLevel.Warning, "No administrator can sign in with a password. The page /setup makes one with this code, which changes at every start: {Code}")]
+    public static partial void SetupCode(ILogger logger, string code);
 }

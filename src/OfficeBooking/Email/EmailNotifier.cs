@@ -42,6 +42,13 @@ public sealed class SmtpTransport(IOptions<EmailOptions> options) : IEmailTransp
     }
 }
 
+/// <summary>The transport of isolated mode: it refuses every message without a connection to a mail server.</summary>
+public sealed class RefusingTransport : IEmailTransport
+{
+    public Task SendAsync(MimeMessage message, CancellationToken ct) =>
+        Task.FromException(new InvalidOperationException("Isolated mode: email is off."));
+}
+
 /// <summary>
 /// Sends booking confirmations and cancellations by email, with an iCalendar attachment, to organizers who have
 /// not turned them off. Messages are queued and sent in the background, so a slow or unavailable mail server never

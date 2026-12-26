@@ -103,17 +103,26 @@ public sealed class CalendarService(IDbContextFactory<BookingDbContext> dbFactor
         return entries.OrderBy(e => e.StartUtc).ToList();
     }
 
+    /// <summary>
+    /// The user's own active bookings that have not ended: the one rule behind the upcoming list of the My bookings page,
+    /// the numbers of the suite dashboard and its "Today", so that they cannot differ.
+    /// </summary>
+    public static IQueryable<Booking> Upcoming(BookingDbContext db, int userId, DateTime utcNow)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.Bookings.AsNoTracking().Where(b => b.OrganizerId == userId && b.Status == BookingStatus.Active && b.EndUtc > utcNow);
+    }
+
     /// <summary>The user's own active bookings, upcoming (or ongoing) or past.</summary>
     public async Task<List<Booking>> MyBookingsAsync(Actor actor, bool upcoming, int limit = 200, CancellationToken ct = default)
     {
         var now = settings.Clock.UtcNow;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var query = db.Bookings.AsNoTracking().Include(b => b.Resource)
-            .Where(b => b.OrganizerId == actor.UserId && b.Status == BookingStatus.Active);
-        query = upcoming
-            ? query.Where(b => b.EndUtc > now).OrderBy(b => b.StartUtc)
-            : query.Where(b => b.EndUtc <= now).OrderByDescending(b => b.StartUtc);
-        return await query.Take(limit).ToListAsync(ct);
+        var query = upcoming
+            ? Upcoming(db, actor.UserId, now).OrderBy(b => b.StartUtc)
+            : db.Bookings.AsNoTracking().Where(b => b.OrganizerId == actor.UserId && b.Status == BookingStatus.Active && b.EndUtc <= now)
+                .OrderByDescending(b => b.StartUtc);
+        return await query.Include(b => b.Resource).Take(limit).ToListAsync(ct);
     }
 
     /// <summary>A booking with everything a details page needs, or null if the user may not see its details.</summary>

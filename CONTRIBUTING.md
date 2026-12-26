@@ -46,6 +46,9 @@ OB_TEST_PROVIDER=postgres OB_TEST_POSTGRES="Host=localhost;Port=55432;Username=p
 
 ## Guidelines
 
+The lasting rules of the application, for people and AI agents alike, are in
+[.github/copilot-instructions.md](.github/copilot-instructions.md); [AGENTS.md](AGENTS.md) points there.
+
 - **Booking rules belong in `BookingService`**, never only in the user interface, and need tests. Overlaps must
   stay protected by the database constraint.
 - **Times:** store UTC, convert with `OfficeClock`, and test both sides of a daylight-saving change.
