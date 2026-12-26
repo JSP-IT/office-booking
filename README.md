@@ -391,7 +391,7 @@ Settings come from `appsettings.json` or environment variables (`__` separates t
 | `OIDC_CLIENT_SECRET` | | The client secret (or `OIDC_CLIENT_SECRET_FILE`, a file that holds it). |
 | `OIDC_PROVIDER_NAME` | | Name on the sign-in button, for example `JSP-IT Business Suite`. |
 | `AUTH_LOCAL_LOGIN` | `true` | `false` turns off password sign-in, the setup page, password changes and adding users when single sign-on is on. |
-| `SUITE_URL` | | Address of the JSP-IT Business Suite dashboard, linked from the header. With single sign-on also the bell and the administrators' messages (see [Notifications and messages in the suite](#notifications-and-messages-in-the-suite)). |
+| `SUITE_URL` | | Address of the JSP-IT Business Suite dashboard, linked first in the header at every screen width. With single sign-on also the bell and the administrators' messages (see [Notifications and messages in the suite](#notifications-and-messages-in-the-suite)). |
 | `SUITE_INTERNAL_URL` | (`SUITE_URL`) | The dashboard's address for calls from the server, for example `http://portal:8080` inside the suite's container network. |
 
 Behind a reverse proxy with HTTPS, set `Security__SecureCookies=true` and `Security__TrustedProxies` to the proxy's
@@ -466,7 +466,7 @@ See the suite's [integration contract](https://github.com/JSP-IT/jsp-business-su
 
 ### Notifications and messages in the suite
 
-With single sign-on and `SUITE_URL`, the top bar has a bell next to the link back to the dashboard, and the suite
+With single sign-on and `SUITE_URL`, the top bar has a bell with the number of unread notifications, and the suite
 administrators' messages (for example about a service break) appear as banners under the top bar.
 
 - **The bell** shows the person's number of unread notifications from every app of the suite and leads to the

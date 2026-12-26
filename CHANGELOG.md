@@ -15,6 +15,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
+- The link back to JSP-IT Business Suite is always first in the header, also on a phone, and no longer in the menu.
+- The header fits the screen at every width: the menu is behind the menu button until all of it fits on one row.
 - "Today" on the suite's dashboard shows your bookings that have not ended, the same ones as *My bookings* and the
   dashboard's number of today's bookings. Before, a booking that was already over stayed in "Today" until the evening.
 
