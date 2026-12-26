@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- MailKit, which sends the email notifications, is updated from 5.1.1 to 5.2.0.
+
 ## [0.8.1] - 2026-12-26
 
 ### Fixed
