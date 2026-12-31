@@ -9,6 +9,8 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 
 - MailKit, which sends the email notifications, is updated from 5.1.1 to 5.2.0.
+- A booking made from the coming Customer Management, Project Management or Invoicing tells the app by its name in the
+  language of the page.
 
 ## [0.8.1] - 2026-12-26
 
